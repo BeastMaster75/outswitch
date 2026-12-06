@@ -18,12 +18,20 @@ An open-source, tamper-resistant Android Device Owner distraction blocker contro
 ```text
 outswitch/
 ├── README.md
+├── AGENTS.md                    # Rules for AI agents (CLAUDE.md points here)
+├── CONTRIBUTING.md              # How to contribute: branches, pull requests, checks
+├── SECURITY.md                  # Private vulnerability reporting
+├── mise.toml                    # Pinned toolchain (Go, Java, uv, gitleaks)
+├── .specify/                    # Spec Kit: constitution, templates, pipeline hooks
+├── specs/                       # One spec per milestone (001-vertical-slice, ...)
+├── scripts/                     # gates.sh (local CI), check-rules.sh (invariants), hooks
 ├── assets/brand/                # Logo, app icons & banners for every platform (see docs/brand.md)
 ├── docs/
 │   ├── brand.md                 # Logo usage, colours, typography, per-platform icon map
 │   ├── architecture.md          # System architecture & locked-in engineering decisions
 │   ├── protocol.md              # Wire format, Ed25519 auth, REST API, unlock & break-glass
 │   ├── provisioning.md          # ADB Device Owner setup & Xiaomi/MIUI checklist
+│   ├── rules.md                 # Engineering workflow: spec pipeline, invariants, testing, agents
 │   └── HANDOFF_v0.1.md          # Scoped v0.1 vertical-slice agent handoff brief
 ├── schemas/
 │   ├── outswitch.example.toml   # Reference declarative config
@@ -33,6 +41,13 @@ outswitch/
 ├── android/                     # Kotlin Android Device Owner app
 └── desktop/                     # Go core + CLI (Linux & Windows .exe); Wails GUI later
 ```
+
+## Development
+
+Every roadmap milestone is planned before it is built: spec, clarify, plan, cross-model plan review, tasks,
+analysis and maintainer approval (see [docs/rules.md](docs/rules.md)). Run `mise install`, then
+`scripts/install-hooks.sh` once, and `scripts/gates.sh` before opening a pull request.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Roadmap
 
