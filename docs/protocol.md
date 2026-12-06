@@ -8,6 +8,7 @@
 ## 2. Pairing & Ed25519 Request Signing
 
 - **No unauthenticated HTTP pairing route.** `outswitch pair` generates an Ed25519 keypair on desktop, saves the private key (`0600` permissions) in `os.UserConfigDir()/outswitch/`, and transfers the Base64 public key via ADB (`adb shell am broadcast -n com.outswitch/.dpm.PairReceiver --es pubkey <b64>`, rejected if a key is already paired) or manual paste/QR in the Android UI.
+- **One key at a time:** every pairing route (ADB broadcast and UI paste/QR) refuses while a key is paired. The only exception is the break-glass claim window (§6), where the UI route may replace the key. In v0.1 (no break-glass yet), replacing a key means unprovisioning and clearing app data.
 - To control the same phone from both Linux and Windows, import the same Ed25519 private key (backed up in Bitwarden) on both machines.
 
 ### Required Headers (Every Request)
@@ -33,7 +34,7 @@ The desktop CLI parses `outswitch.toml` and serializes it to canonical JSON (lex
 | Endpoint | Method | Version | Purpose |
 | :--- | :--- | :---: | :--- |
 | `/v1/status` | `GET` | v0.1 | Returns `schema_version`, `device_owner`, `policy_hash`, `private_dns`, `hidden_count`, `accessibility_alive`, `exact_alarms_allowed` (`AlarmManager.canScheduleExactAlarms()`, see `provisioning.md` step 4), `break_glass_active`, and pending unlock state. |
-| `/v1/policy/apply` | `POST` | v0.1 | Validates schema, DNS allowlist and friction bounds (§5.2), persists canonical JSON atomically, runs `PolicyReconciler.reconcile()`. The body is the canonical policy JSON; the phone re-canonicalizes it and computes `policy_hash` itself. In v0.2+, requires `X-Outswitch-Unlock-Token` (§2) if diff is `LOOSEN_REQUIRED`. |
+| `/v1/policy/apply` | `POST` | v0.1 | Validates schema and runs every value check in §5.2 (friction bounds, Chrome values, DNS allowlist, restriction entries, schedule times), persists canonical JSON atomically, runs `PolicyReconciler.reconcile()`. The body is the canonical policy JSON; the phone re-canonicalizes it and computes `policy_hash` itself. In v0.2+, requires `X-Outswitch-Unlock-Token` (§2) if diff is `LOOSEN_REQUIRED`. |
 | `/v1/policy/diff` | `POST` | v0.2 | Dry-run diff classifying proposed config as `NOOP`, `TIGHTEN_ONLY`, or `LOOSEN_REQUIRED` with weakened fields listed. |
 | `/v1/unlock/request` | `POST` | v0.2 | Issues a typing challenge bound to a `target_kind` (`policy` or `app_update`) and `target_hash` (`policy_hash`, or `LOWERCASE_HEX(SHA256(apk_bytes))`). |
 | `/v1/unlock/verify` | `POST` | v0.2 | Verifies exact typed text + elapsed time; starts monotonic cooldown. |
@@ -73,17 +74,17 @@ A change is `TIGHTEN_ONLY` only if the new policy is **at least as strict as the
   - restrictions: `user_restrictions` ∪ active `extra_restrictions` (the floor is constant, so it never differs).
 
   The change is tighter only if, at every slot, no package's level goes down and the URL and restriction sets are supersets of the old ones (with `url_allowlist` a subset, per the set rule above). This treats shifting a window (09–17 → 10–18) and moving a package from `hidden_packages` into a schedule as `LOOSEN`, while moving a package from a schedule into `hidden_packages`, or a URL from `extra_url_blocklist` into `url_blocklist`, is correctly `TIGHTEN_ONLY`.
-- **Schedule windows:** `start`/`end` are `"HH:MM"` (`00:00`–`23:59`) in the phone's local time zone; a window covers `[start, end)`. If `end < start` the window runs past midnight into the next day, and `days` names the day it starts on. `start == end` is rejected with `422`.
+- **Schedule windows:** `start` is `"HH:MM"` (`00:00`–`23:59`) and `end` is `"HH:MM"` (`00:00`–`24:00`) in the phone's local time zone; a window covers `[start, end)`, so a full day is `00:00`–`24:00`. If `end < start` the window runs past midnight into the next day, and `days` names the day it starts on. `start == end` is rejected with `422`.
 - **DNS:** switching between the two allowlisted family hosts is neutral; any other host is rejected.
 - **App updates** are always `LOOSEN_REQUIRED`.
 
 ### 5.2 Friction Bounds
 
-Bounds are validated on the phone on every `/v1/policy/apply` (from v0.1, even before friction is enforced), together with the other value checks that do not depend on a diff: the `[baseline.chrome]` allowed values (§5.1), the DNS host allowlist, `user_restrictions` entries (`architecture.md` §3) and schedule times. A policy that fails any of them is rejected with `422` regardless of direction. Purpose: an instant "tighten" must never be able to make unlocking or break-glass impossible (e.g. `min_typing_seconds = 601` can never pass; `cooldown_minutes = 100000` will be cancelled by the next reboot; an unbounded `break_glass_hours` removes the recovery path).
+Bounds are validated on the phone on every `/v1/policy/apply` (from v0.1, even before friction is enforced), together with the other value checks that do not depend on a diff: the `[baseline.chrome]` allowed values (§5.1), the DNS host allowlist, `user_restrictions` and `extra_restrictions` entries (`architecture.md` §3) and schedule times. A policy that fails any of them is rejected with `422` regardless of direction. Purpose: an instant "tighten" must never be able to make unlocking or break-glass impossible (e.g. `min_typing_seconds = 601` can never pass; `cooldown_minutes = 100000` will be cancelled by the next reboot; an unbounded `break_glass_hours` removes the recovery path).
 
 ### 5.3 Unlock Flow
-1. **Challenge:** Phone generates `challenge_id` + `typing_words` (default 100 random dictionary words with mixed punctuation) and records `issued_mono_ms = SystemClock.elapsedRealtime()`.
-2. **Verification:** Must match byte-for-byte with `min_typing_seconds <= elapsed <= 600s`. Any failure invalidates `challenge_id`. The challenge is answered on the desktop and is therefore scriptable; it is a speed bump, not the guarantee (see `architecture.md` §2).
+1. **Challenge:** Phone generates `challenge_id` + `typing_words` (default 100 random dictionary words with mixed punctuation) and records `issued_mono_ms = SystemClock.elapsedRealtime()` and `issued_boot_count = Settings.Global.BOOT_COUNT`.
+2. **Verification:** Must match byte-for-byte with `min_typing_seconds <= elapsed <= 600s`, within the same boot (`BOOT_COUNT == issued_boot_count`; `elapsedRealtime()` resets on reboot). Any failure invalidates `challenge_id`. The challenge is answered on the desktop and is therefore scriptable; it is a speed bump, not the guarantee (see `architecture.md` §2).
 3. **Cooldown (the real guarantee):** Phone persists `ready_mono_ms = elapsedRealtime() + cooldown_minutes * 60_000`, `claim_deadline_mono_ms = ready_mono_ms + claim_window_minutes * 60_000`, and `start_boot_count = Settings.Global.BOOT_COUNT`. **Rebooting cancels the cooldown.**
 4. **Claim:** Within `claim_window_minutes`, desktop calls `/v1/unlock/claim` to obtain a single-use `unlock_token` bound to the target, then submits `/v1/policy/apply` or `/v1/app/update` with it in `X-Outswitch-Unlock-Token` (§2).
 

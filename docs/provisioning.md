@@ -57,4 +57,8 @@ Because v0.1 sets `android:testOnly="true"`, you can cleanly remove Device Owner
 adb shell dpm remove-active-admin com.outswitch/.dpm.AdminReceiver
 ```
 
+## Release Builds (v1.0, `testOnly="false"`)
+
+Same steps 1–5, except the APK is installed without `-t`. Order still matters: pair (step 3) **before** the first `outswitch apply`. The restriction floor starts on the first reconcile after pairing, and the first successful apply adds `DISALLOW_DEBUGGING_FEATURES`, which turns ADB off for good (`architecture.md` §3). Finish anything that needs ADB, including step 4 checks, before that first apply.
+
 *(In v1.0 release builds with `testOnly="false"` and `DISALLOW_DEBUGGING_FEATURES`, removal is only possible via the in-app 72-hour break-glass flow or a recovery-mode wipe; factory reset from Settings is blocked by `DISALLOW_FACTORY_RESET`.)*

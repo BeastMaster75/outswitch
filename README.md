@@ -36,7 +36,7 @@ outswitch/
 
 ## Roadmap
 
-- **v0.1 (Vertical Slice):** `testOnly="true"` Android Device Owner app, pure `PolicyReconciler` (Private DNS, hidden apps, Chrome Managed Configurations), Ed25519-authenticated (Tink) Ktor HTTP server, 15-minute periodic reconcile backstop, friction-bounds validation, and cross-platform Go CLI (`init`, `pair`, `status`, `apply`) compiling to Linux & `outswitch.exe`.
+- **v0.1 (Vertical Slice):** `testOnly="true"` Android Device Owner app, pure `PolicyReconciler` (Private DNS, hidden apps, hardcoded restriction floor, Chrome Managed Configurations), Ed25519-authenticated (Tink) Ktor HTTP server, 15-minute periodic reconcile backstop, friction-bounds validation, and cross-platform Go CLI (`init`, `pair`, `status`, `apply`) compiling to Linux & `outswitch.exe`.
 - **v0.2 (Friction & Schedules):** Phone-side monotonic policy diffing (`TIGHTEN` vs `LOOSEN`, per-key friction direction, minute-of-week schedule comparison), 100-word typing challenge TUI, reboot-cancelling cooldown, `AlarmManager` schedules, and 72-hour break-glass recovery.
 - **v0.3 (Surface Defense):** `AccessibilityService` for Instagram Reels & YouTube Shorts with heartbeat liveness watchdog, plus quarantine of all installed browsers/VPNs (pre-installed OEM browsers included) outside the allowlists.
 - **v1.0 (Release):** Flip `testOnly="false"`, enable `DISALLOW_DEBUGGING_FEATURES`, verify break-glass recovery, add the signed `/v1/app/update` self-update path, and optionally wrap `desktop/core` in a Wails + React GUI.

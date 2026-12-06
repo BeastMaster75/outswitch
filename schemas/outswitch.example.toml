@@ -32,7 +32,7 @@ hidden_packages = [
 # applied and cannot be removed: safe boot, factory reset, date/time, Private DNS, add user,
 # add managed profile, unknown sources (+ debugging features in release builds).
 # Values are UserManager constant values. Unknown values, floor values and "no_config_vpn"
-# are rejected with 422.
+# are rejected with 422 (same rule for each schedule's extra_restrictions).
 user_restrictions = ["no_config_tethering"]
 
 # Enforced in v0.3+ with liveness watchdog
@@ -58,7 +58,7 @@ url_allowlist = []
 name = "deep_work"
 days = ["mon", "tue", "wed", "thu", "fri"]
 start = "09:00"
-end = "17:00"
+end = "17:00"                    # [start, end) local time; end may be "24:00"; end < start wraps past midnight
 suspend_packages = [
   "com.instagram.android",
   "com.reddit.frontpage",
