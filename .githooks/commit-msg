@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if grep -Eiq '^(co-authored-by:.*(claude|anthropic|gemini|openai|copilot|noreply@)|.*generated (with|by) .*(claude|ai|gemini|copilot))' "$1"; then
+  echo "Commit message has an AI attribution line. Rule: a commit message describes the change only (AGENTS.md, Never)." >&2
+  echo "Fix: remove the Co-Authored-By / Generated-with line and commit again." >&2
+  exit 1
+fi

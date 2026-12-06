@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+while read -r _ _ remote_ref _; do
+  if [[ "$remote_ref" == "refs/heads/main" ]]; then
+    echo "Refusing push to main. Rule: main changes only through merged pull requests." >&2
+    exit 1
+  fi
+done
+exec "$(git rev-parse --show-toplevel)/scripts/gates.sh"
