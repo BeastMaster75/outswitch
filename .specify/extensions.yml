@@ -10,7 +10,7 @@ hooks:
       command: speckit.plan.review
       enabled: true
       optional: false
-      description: Cross-model review of plan.md, recorded in plan-review.md
+      description: Independent review of plan.md, recorded in plan-review.md
       prompt: Run mode `run` for the current feature
       condition: null
   before_tasks:
@@ -20,12 +20,4 @@ hooks:
       optional: false
       description: Refuse to generate tasks until the plan review is resolved
       prompt: Run mode `check` for the current feature; stop if it fails
-      condition: null
-  after_tasks:
-    - extension: outswitch-orca
-      command: speckit.orca
-      enabled: true
-      optional: false
-      description: Preview Orca batches without creating tasks or starting agents
-      prompt: Run prepare mode only for the current feature; read-only preview, no runtime or file writes
       condition: null

@@ -1,4 +1,9 @@
 <!--
+Sync Impact Report - 2026-12-06 (1.0.1)
+Version: 1.0.0 -> 1.0.1 (PATCH). Development Workflow: the plan review is "independent" (another person or
+another model family), not only cross-model, so contributors need no particular tooling. No principle changed;
+no spec exists yet, so nothing is out of compliance.
+
 Sync Impact Report - 2026-12-06
 Version: none -> 1.0.0 (initial ratification).
 Source: the locked decisions in docs/architecture.md and docs/protocol.md, turned into principles.
@@ -88,7 +93,7 @@ Rationale: the user owns the desktop and the private key. Anything the desktop e
 ## Development Workflow
 
 - Planning comes first. A milestone is a spec, and its spec, plan and tasks are approved before code is
-  written: `/speckit-specify`, `/speckit-clarify`, `/speckit-plan` (+ cross-model plan review),
+  written: `/speckit-specify`, `/speckit-clarify`, `/speckit-plan` (+ independent plan review),
   `/speckit-tasks`, `/speckit-analyze`, then implementation. Detail: `docs/rules.md`.
 - Each plan includes a Constitution Check against Principles I-VIII. A violation is either removed or
   recorded in Complexity Tracking with a reason.
@@ -105,4 +110,4 @@ PATCH clarifies wording. Compliance is checked at every plan (Constitution Check
 every release. A principle may be waived only by a written exception from the maintainer naming the risk and
 an expiry date.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-06 | **Last Amended**: 2026-12-06
+**Version**: 1.0.1 | **Ratified**: 2026-12-06 | **Last Amended**: 2026-12-06
