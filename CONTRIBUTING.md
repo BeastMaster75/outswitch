@@ -7,7 +7,7 @@ own phone. That is why the process below is stricter than usual, and why plannin
 
 - Read the [constitution](.specify/memory/constitution.md) (8 short principles) and
   [docs/architecture.md](docs/architecture.md). Most review comments come back to those.
-- For anything beyond a small fix, open an issue first and describe the problem. Roadmap milestones are built
+- For anything beyond a small fix, open an issue first (bug or feature form) and describe the problem. Roadmap milestones are built
   from specs in [`specs/`](specs/), and a change to enforcement, the wire protocol or the policy schema needs
   a spec. The maintainer will say if yours does.
 - Security problems: do **not** open an issue. Follow [SECURITY.md](SECURITY.md).
@@ -32,7 +32,7 @@ phone provisioned as in [docs/provisioning.md](docs/provisioning.md). Never use 
 2. Bug fixes start with a test that fails without the fix.
 3. Keep the change focused. Update `docs/` in the same PR when behaviour changes.
 4. Run `scripts/gates.sh`. Fix what it reports; do not disable a check.
-5. Open a pull request using the template. Say which on-device checks you ran and which you could not.
+5. Open a pull request using the template, with `Closes #n` for its issue. Say which on-device checks you ran and which you could not.
 
 Commit messages are imperative ("Reject stale timestamps"). Pull requests are squash-merged by the maintainer.
 

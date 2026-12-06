@@ -1,0 +1,42 @@
+name: Bug report
+description: Something outswitch does differs from docs/architecture.md or docs/protocol.md.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Security problems (auth bypass, replay, pairing, policy validation) go to SECURITY.md, not here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. outswitch apply with this policy ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Component
+      options: [Android app, Desktop CLI, Wire protocol, Provisioning, Tooling or CI]
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Environment
+      description: Phone model and Android version, desktop OS. Paste relevant `adb logcat` or CLI output.
+      render: text

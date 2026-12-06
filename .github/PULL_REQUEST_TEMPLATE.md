@@ -1,6 +1,8 @@
 ## What and why
 
-<!-- One or two sentences. Link the issue or spec (specs/NNN-name). -->
+<!-- One or two sentences. Link the spec (specs/NNN-name) if any. -->
+
+Closes #
 
 ## Checks
 
