@@ -127,8 +127,9 @@ a check, it is added here too.
   tested in JVM unit tests with a fake DPM. Enforcement is proven only on a device.
 - Device checks run on a provisioned `testOnly` phone (`docs/provisioning.md`). Workers have no device.
   They list the device checks that their batch needs, and the maintainer or the coordinator runs them.
-- Toolchain: `mise install` installs the Go and Java versions pinned in `mise.toml`. The Android SDK
-  (`ANDROID_HOME`) and `adb` come from Android Studio or the command-line tools. Gates skip a component
+- Toolchain: `mise install` installs the tools pinned in `mise.toml`. The Android SDK
+  (`ANDROID_HOME`, set per machine in a gitignored `mise.local.toml`) and `adb` come from Android Studio
+  or the command-line tools. Gates skip a component
   whose toolchain is missing and say so; a skipped gate is never reported as passed.
 
 ## Agents and Orca

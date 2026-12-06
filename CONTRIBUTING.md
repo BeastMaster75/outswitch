@@ -15,12 +15,13 @@ own phone. That is why the process below is stricter than usual, and why plannin
 ## Setup
 
 ```bash
-mise install                  # Go, Java, uv, gitleaks at the pinned versions (see mise.toml)
+mise install                  # Go, Java, uv, gitleaks, shellcheck at the pinned versions (see mise.toml)
 scripts/install-hooks.sh      # commit/push hooks
 scripts/gates.sh --all        # the same checks CI runs
 ```
 
-The Android build also needs the Android SDK (`ANDROID_HOME`). Testing enforcement needs a spare Android 11+
+The Android build also needs the Android SDK (platform 36). Point `ANDROID_HOME` at it in a gitignored
+`mise.local.toml` (`[env]` `ANDROID_HOME = "{{env.HOME}}/Android/Sdk"`). Testing enforcement needs a spare Android 11+
 phone provisioned as in [docs/provisioning.md](docs/provisioning.md). Never use your daily phone for a
 `testOnly` build you cannot unprovision.
 
