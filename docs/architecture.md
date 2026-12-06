@@ -41,5 +41,5 @@ reconcile(activePolicy, now, isAccessibilityAlive, installedPackages)
 
 ### Android Device Owner Enforcement Stack
 - **Self-defense:** `setUninstallBlocked` and `setUserControlDisabledPackages` on `com.outswitch` and `com.android.chrome`. `setAutoTimeEnabled(true)`, `setAutoTimeZoneEnabled(true)`, and `DISALLOW_CONFIG_DATE_TIME`.
-- **OS lockdown:** `DISALLOW_SAFE_BOOT`, `DISALLOW_CONFIG_PRIVATE_DNS`, `DISALLOW_ADD_USER`, `DISALLOW_ADD_MANAGED_PROFILE`, `DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY`. (`DISALLOW_DEBUGGING_FEATURES` enabled only in non-`testOnly` release builds after break-glass is verified.)
+- **OS lockdown:** `DISALLOW_SAFE_BOOT`, `DISALLOW_FACTORY_RESET`, `DISALLOW_CONFIG_PRIVATE_DNS`, `DISALLOW_ADD_USER`, `DISALLOW_ADD_MANAGED_PROFILE`, `DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY`. Blocking Settings factory reset keeps the slow break-glass the only realistic exit; a recovery-mode wipe remains as the unblockable last resort. (`DISALLOW_DEBUGGING_FEATURES` enabled only in non-`testOnly` release builds after break-glass is verified.)
 - **DNS switch rule:** Switching between `family.adguard-dns.com` and `family-filter-dns.cleanbrowsing.org` is allowed without a `LOOSEN` unlock; any other host is rejected/classified as `LOOSEN`.

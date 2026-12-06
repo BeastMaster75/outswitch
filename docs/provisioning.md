@@ -37,4 +37,4 @@ Because v0.1 sets `android:testOnly="true"`, you can cleanly remove Device Owner
 adb shell dpm remove-active-admin com.outswitch/.dpm.AdminReceiver
 ```
 
-*(In v1.0 release builds with `testOnly="false"` and `DISALLOW_DEBUGGING_FEATURES`, removal is only possible via the in-app 72-hour break-glass flow or factory reset.)*
+*(In v1.0 release builds with `testOnly="false"` and `DISALLOW_DEBUGGING_FEATURES`, removal is only possible via the in-app 72-hour break-glass flow or a recovery-mode wipe; factory reset from Settings is blocked by `DISALLOW_FACTORY_RESET`.)*

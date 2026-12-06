@@ -29,6 +29,7 @@ hidden_packages = [
 
 user_restrictions = [
   "no_safe_boot",
+  "no_factory_reset",
   "no_config_date_time",
   "no_config_private_dns",
   "no_add_user",
