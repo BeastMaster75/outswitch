@@ -1,0 +1,69 @@
+[meta]
+schema_version = 1
+
+[friction]
+# Lowering any value here is classified as LOOSEN (enforced in v0.2+)
+typing_words = 100
+min_typing_seconds = 75
+cooldown_minutes = 60
+claim_window_minutes = 15
+break_glass_hours = 72
+break_glass_claim_minutes = 120
+
+[baseline]
+# Allowed dashboard-less DoT hosts:
+# - "family.adguard-dns.com"
+# - "family-filter-dns.cleanbrowsing.org"
+private_dns_host = "family.adguard-dns.com"
+
+# Exempt from v0.3 auto-quarantine
+allowed_browsers = ["com.android.chrome"]
+allowed_vpns = ["com.tailscale.ipn"]
+
+hidden_packages = [
+  "com.zhiliaoapp.musically",      # TikTok
+  "org.mozilla.firefox",
+  "com.brave.browser",
+  "com.duckduckgo.mobile.android"
+]
+
+user_restrictions = [
+  "no_safe_boot",
+  "no_config_date_time",
+  "no_config_private_dns",
+  "no_add_user",
+  "no_add_managed_profile",
+  "no_install_unknown_sources_globally"
+]
+
+# Enforced in v0.3+ with liveness watchdog
+accessibility_modules = ["instagram_reels", "youtube_shorts"]
+
+[baseline.chrome]
+force_google_safe_search = true
+force_youtube_restrict = 2         # 2 = Strict
+incognito_mode_availability = 1    # 1 = Disabled
+dns_over_https_mode = "off"        # Forces system Private DNS
+url_blocklist = [
+  "tiktok.com",
+  "youtube.com/shorts",
+  "instagram.com/reels",
+  "yandex.com",
+  "yandex.ru",
+  "chrome://flags"
+]
+url_allowlist = []
+
+# Enforced in v0.2+
+[[schedules]]
+name = "deep_work"
+days = ["mon", "tue", "wed", "thu", "fri"]
+start = "09:00"
+end = "17:00"
+suspend_packages = [
+  "com.instagram.android",
+  "com.reddit.frontpage",
+  "com.google.android.googlequicksearchbox"
+]
+extra_url_blocklist = ["*?tbm=isch", "*?udm=2"]
+extra_restrictions = []
