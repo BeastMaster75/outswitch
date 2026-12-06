@@ -1,8 +1,8 @@
 ---
 name: speckit-plan-review
-description: "Cross-model review of an outswitch spec's plan before tasks are generated. Mode `run` (the after_plan hook) dispatches a reviewer from a different model family through orca-lane and records its findings in plan-review.md. Mode `check` (the before_tasks hook) refuses to continue until every finding is resolved."
+description: "Independent review of an outswitch spec's plan before tasks are generated. Mode `run` (the after_plan hook) gets the plan reviewed by another person or a model from a different family and records the findings in plan-review.md. Mode `check` (the before_tasks hook) refuses to continue until every finding is resolved."
 argument-hint: "[run|check] [specs/NNN-name]"
-compatibility: "Requires spec-kit project structure with .specify/ directory and Orca (orca-lane)"
+compatibility: "Requires spec-kit project structure with .specify/ directory"
 user-invocable: true
 disable-model-invocation: false
 ---
@@ -14,20 +14,19 @@ $ARGUMENTS
 ```
 
 The first word is the mode (`run` or `check`, default `run`). The feature folder is the next argument, or else
-`.specify/feature.json`. Read `docs/rules.md` "Spec Pipeline" and "Agents and Orca" first.
+`.specify/feature.json`. Read `docs/rules.md` "Spec Pipeline" first.
 
 ## Mode `run`
 
-1. Read `plan.md` and find who wrote it: its `Plan author:` line (add one under the title if it is missing,
-   e.g. `Plan author: claude-opus (interactive)`). Pick the reviewer from the other family:
-   - Claude author → lane `plan-backup` (Gemini Neon).
-   - Gemini author → lane `review` (Claude Opus).
-   If that lane is out of quota (`orca-lane fleet`), wait for its reset or ask Fares. Never fall back to the
-   same family; that defeats the gate.
-2. Write the brief to the scratchpad and dispatch it read-only from the spec worktree:
-   `orca-lane <lane> --worktree current --spec-file <brief>`. The brief:
+1. Read `plan.md` and find who wrote it: its `Plan author:` line (add one under the title if it is missing).
+   Name a model by its model name (`claude-opus`, `gemini-pro`, `gpt-5`) and a person by their GitHub handle
+   followed by `(human)` (`octocat (human)`).
+2. Pick an independent reviewer: another person, or a model from a different family than a model author.
+   Never the author, and never a model from the author's family; that defeats the gate. Hand the reviewer
+   this brief, by whatever means you use (a new session with that model, a person on the PR). The reviewer
+   only reads:
    ```
-   ROLE: You are the plan reviewer for outswitch spec <NNN-name>. Another model wrote the plan.
+   ROLE: You are the plan reviewer for outswitch spec <NNN-name>. Someone else wrote the plan.
    Your job is to find what will go wrong if this plan is built as written. Do not edit files.
 
    Read, in order: .specify/memory/constitution.md, docs/rules.md ("Invariants", "Writing a Change"),
@@ -40,7 +39,7 @@ The first word is the mode (`run` or `check`, default `run`). The feature folder
    Android API facts that are wrong for minSdk 30 / targetSdk 36 or for MIUI/HyperOS; failure modes such as
    reboot, process death, clock change, Doze, a killed service or a lost key; anything that can brick a
    phone or lock the user out with no exit; needless complexity or dependencies; ambiguity that would make
-   two workers build different things.
+   two implementers build different things.
 
    REPORT, one finding per row:
    | ID | Severity (CRITICAL/HIGH/MEDIUM/LOW) | Location (file:section) | Concrete failure case | Suggested fix |
@@ -48,21 +47,19 @@ The first word is the mode (`run` or `check`, default `run`). The feature folder
    or force rework. Give a concrete case for every finding: this input or sequence leads to this result.
    No finding without one. End with "Strongest part of the plan" and "Open questions for the owner".
    ```
-3. End the turn and let Orca wake you. On wake, read the report and create `plan-review.md` in the
-   feature folder:
+3. When the report is back, create `plan-review.md` in the feature folder:
    ```
    # Plan Review: <NNN-name>
    Plan author: <model>
-   Reviewer: <lane> (<model>)
-   Run: <orca run/task id>
+   Reviewer: <model name, or handle (human)>
    Reviewed plan sha256: <sha256 of plan.md as reviewed>
 
    | ID | Severity | Finding | Resolution | Status |
    ```
    Status is one of `fixed` (plan changed; say where), `rejected` (with the reason, citing spec or docs),
-   `owner` (Fares decided; quote him with the date) or `open`.
-4. Resolve every finding: fix the plan, reject it with a reason, or ask Fares through the interactive question
-   tool for anything that is his call. A CRITICAL or HIGH finding can be `rejected` only with a citation
+   `owner` (the maintainer decided; quote the decision with the date) or `open`.
+4. Resolve every finding: fix the plan, reject it with a reason, or ask the maintainer about anything that is
+   their call. A CRITICAL or HIGH finding can be `rejected` only with a citation
    showing it is wrong.
 5. When nothing is `open`, append `Final plan sha256: <sha256 of plan.md now>`, then run
    `scripts/plan-review-check.sh <feature>`.

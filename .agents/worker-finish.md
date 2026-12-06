@@ -1,4 +1,4 @@
-## Finish (added to every writer brief by orca-lane)
+## Finish (before reporting any change as done)
 
 Before you report done, do these in order. Each skill is a file you read and follow:
 `.agents/skills/<name>/SKILL.md`. Run every command in the foreground and wait for it to exit.
@@ -13,6 +13,6 @@ Before you report done, do these in order. Each skill is a file you read and fol
 4. **Gates.** Run `scripts/gates.sh` and paste its summary table. A failing check names its fix: fix the
    cause, never silence it, never weaken a test. A SKIP is not a pass; say why it skipped.
 5. **Device checks.** List the on-device checks your change needs (exact `adb` commands and expected
-   output). You cannot run them; the coordinator or Fares will.
+   output). If you have no device, the maintainer runs them.
 
 Report what each step found. Skipping a step needs a reason in the report.

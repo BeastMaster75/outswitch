@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Pipeline step 4 gate (docs/rules.md "Spec Pipeline"): /speckit-tasks may run only after a cross-model
+# Pipeline step 4 gate (docs/rules.md "Spec Pipeline"): /speckit-tasks may run only after an independent
 # plan review whose findings are all resolved and whose final hash matches the current plan.md.
+# Independent: a person other than the author, or a model from a different family than a model author.
 set -euo pipefail
 
 feature="${1:-}"
@@ -22,9 +23,15 @@ reviewer="$(field 'Reviewer')"
 final="$(field 'Final plan sha256')"
 
 [[ -n "$author" && -n "$reviewer" ]] || fail "Plan author and Reviewer lines are required."
-family() { case "${1,,}" in *claude*|*opus*|*sonnet*) echo claude ;; *gemini*|*neon*|*hydrogen*|*plan-backup*) echo gemini ;; *glm*|*kimi*|*bedrock*) echo bedrock ;; *) echo "?" ;; esac; }
-[[ "$(family "$author")" != "?" && "$(family "$reviewer")" != "?" ]] || fail "cannot tell the model family of author '$author' or reviewer '$reviewer'."
-[[ "$(family "$author")" != "$(family "$reviewer")" ]] || fail "reviewer '$reviewer' is the same model family as the author '$author'; use the other planning family."
+family() { case "${1,,}" in *"(human)"*) echo human ;; *claude*|*opus*|*sonnet*|*haiku*) echo claude ;; *gemini*|*neon*|*hydrogen*) echo gemini ;; *gpt*|*openai*|*codex*) echo openai ;; *glm*|*kimi*|*bedrock*) echo bedrock ;; *) echo "?" ;; esac; }
+name() { local n="${1,,}"; n="${n%(human)}"; echo "${n%"${n##*[![:space:]]}"}"; }
+af="$(family "$author")" rf="$(family "$reviewer")"
+[[ "$af" != "?" && "$rf" != "?" ]] || fail "cannot tell who wrote or reviewed the plan ('$author', '$reviewer'): name the model (e.g. claude-opus) or mark a person with '(human)'."
+if [[ "$af" == human && "$rf" == human ]]; then
+  [[ "$(name "$author")" != "$(name "$reviewer")" ]] || fail "'$reviewer' reviewed their own plan; the reviewer must be someone else."
+elif [[ "$af" != human && "$rf" != human ]]; then
+  [[ "$af" != "$rf" ]] || fail "reviewer '$reviewer' is the same model family as the author '$author'; use a different family or a person."
+fi
 
 if grep -Eiq '^\|.*\|[[:space:]]*open[[:space:]]*\|[[:space:]]*$' "$review"; then
   fail "findings are still open:"$'\n'"$(grep -Ei '^\|.*\|[[:space:]]*open[[:space:]]*\|[[:space:]]*$' "$review")"

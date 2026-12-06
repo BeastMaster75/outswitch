@@ -44,7 +44,7 @@ outswitch/
 
 ## Development
 
-Every roadmap milestone is planned before it is built: spec, clarify, plan, cross-model plan review, tasks,
+Every roadmap milestone is planned before it is built: spec, clarify, plan, independent plan review, tasks,
 analysis and maintainer approval (see [docs/rules.md](docs/rules.md)). Run `mise install`, then
 `scripts/install-hooks.sh` once, and `scripts/gates.sh` before opening a pull request.
 See [CONTRIBUTING.md](CONTRIBUTING.md).
