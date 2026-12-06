@@ -21,7 +21,7 @@ METHOD + "\n" + PATH + "\n" + TIMESTAMP + "\n" + NONCE + "\n" + LOWERCASE_HEX(SH
 
 ## 3. Canonical Policy Hashing
 
-The desktop CLI parses `outswitch.toml` and serializes it to canonical JSON (lexicographically sorted keys, no insignificant whitespace, UTF-8) before computing `policy_hash = LOWERCASE_HEX(SHA256(canonical_json))`. Both Go and Kotlin must pass shared test vectors in `schemas/test-vectors.json`.
+The desktop CLI parses `outswitch.toml` and serializes it to canonical JSON (lexicographically sorted keys, no insignificant whitespace, UTF-8) before computing `policy_hash = LOWERCASE_HEX(SHA256(canonical_json))`. Non-ASCII is emitted raw, and `<`, `>`, `&` are **not** escaped (Go's `encoding/json` escapes them by default; use `json.Encoder.SetEscapeHTML(false)`). Integers only, no floats. The full rules and cases live in `schemas/test-vectors.json`, which both Go and Kotlin must pass.
 
 ## 4. REST API Surface
 

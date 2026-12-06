@@ -1,0 +1,257 @@
+{
+  "version": 1,
+  "description": "Shared test vectors for outswitch v0.1. Go (desktop/core) and Kotlin (android) must both pass every case.",
+  "canonical_json_rules": [
+    "Object keys sorted by Unicode code point (schema keys are ASCII, so byte order is equivalent)",
+    "No insignificant whitespace: separators are ',' and ':'",
+    "UTF-8 output; non-ASCII characters are emitted raw, not \\u-escaped",
+    "Only '\"', '\\\\' and control characters are escaped; '<', '>', '&' are NOT escaped (Go: json.Encoder.SetEscapeHTML(false))",
+    "Array order is preserved",
+    "Integers only; floats are not allowed in the schema",
+    "policy_hash = LOWERCASE_HEX(SHA256(canonical_json UTF-8 bytes))"
+  ],
+  "canonical_json": [
+    {
+      "name": "key_ordering_nested",
+      "input": {
+        "b": 1,
+        "a": {
+          "d": [
+            3,
+            1,
+            2
+          ],
+          "c": true
+        }
+      },
+      "canonical_json": "{\"a\":{\"c\":true,\"d\":[3,1,2]},\"b\":1}",
+      "policy_hash": "dc4ed0113e4ceb986bc90fd2919f1544dfca831c335f6f8c8b2dea9298ea203d"
+    },
+    {
+      "name": "scalars_and_empties",
+      "input": {
+        "zero": 0,
+        "neg": -15,
+        "t": true,
+        "f": false,
+        "arr": [],
+        "obj": {}
+      },
+      "canonical_json": "{\"arr\":[],\"f\":false,\"neg\":-15,\"obj\":{},\"t\":true,\"zero\":0}",
+      "policy_hash": "aaae9940797d65c0dade11ab57b2c7caf2111e8885197acffd366cd3d9aa7ca6"
+    },
+    {
+      "name": "string_escaping",
+      "input": {
+        "html": "a&b<c>d",
+        "quote": "say \"hi\"",
+        "backslash": "C:\\path",
+        "newline": "l1\nl2",
+        "tab": "a\tb",
+        "unicode": "café ✓",
+        "url": "*?tbm=isch"
+      },
+      "canonical_json": "{\"backslash\":\"C:\\\\path\",\"html\":\"a&b<c>d\",\"newline\":\"l1\\nl2\",\"quote\":\"say \\\"hi\\\"\",\"tab\":\"a\\tb\",\"unicode\":\"café ✓\",\"url\":\"*?tbm=isch\"}",
+      "policy_hash": "ea5c24477a1055134944bf2100d529dc34aabf39216348074e98894b5bc8287d"
+    },
+    {
+      "name": "example_config",
+      "input": {
+        "meta": {
+          "schema_version": 1
+        },
+        "friction": {
+          "typing_words": 100,
+          "min_typing_seconds": 75,
+          "cooldown_minutes": 60,
+          "claim_window_minutes": 15,
+          "break_glass_hours": 72,
+          "break_glass_claim_minutes": 120
+        },
+        "baseline": {
+          "private_dns_host": "family.adguard-dns.com",
+          "allowed_browsers": [
+            "com.android.chrome"
+          ],
+          "allowed_vpns": [
+            "com.tailscale.ipn"
+          ],
+          "hidden_packages": [
+            "com.zhiliaoapp.musically",
+            "org.mozilla.firefox",
+            "com.brave.browser",
+            "com.duckduckgo.mobile.android"
+          ],
+          "user_restrictions": [
+            "no_safe_boot",
+            "no_factory_reset",
+            "no_config_date_time",
+            "no_config_private_dns",
+            "no_add_user",
+            "no_add_managed_profile",
+            "no_install_unknown_sources_globally"
+          ],
+          "accessibility_modules": [
+            "instagram_reels",
+            "youtube_shorts"
+          ],
+          "chrome": {
+            "force_google_safe_search": true,
+            "force_youtube_restrict": 2,
+            "incognito_mode_availability": 1,
+            "dns_over_https_mode": "off",
+            "url_blocklist": [
+              "tiktok.com",
+              "youtube.com/shorts",
+              "instagram.com/reels",
+              "yandex.com",
+              "yandex.ru",
+              "chrome://flags"
+            ],
+            "url_allowlist": []
+          }
+        },
+        "schedules": [
+          {
+            "name": "deep_work",
+            "days": [
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri"
+            ],
+            "start": "09:00",
+            "end": "17:00",
+            "suspend_packages": [
+              "com.instagram.android",
+              "com.reddit.frontpage",
+              "com.google.android.googlequicksearchbox"
+            ],
+            "extra_url_blocklist": [
+              "*?tbm=isch",
+              "*?udm=2"
+            ],
+            "extra_restrictions": []
+          }
+        ]
+      },
+      "canonical_json": "{\"baseline\":{\"accessibility_modules\":[\"instagram_reels\",\"youtube_shorts\"],\"allowed_browsers\":[\"com.android.chrome\"],\"allowed_vpns\":[\"com.tailscale.ipn\"],\"chrome\":{\"dns_over_https_mode\":\"off\",\"force_google_safe_search\":true,\"force_youtube_restrict\":2,\"incognito_mode_availability\":1,\"url_allowlist\":[],\"url_blocklist\":[\"tiktok.com\",\"youtube.com/shorts\",\"instagram.com/reels\",\"yandex.com\",\"yandex.ru\",\"chrome://flags\"]},\"hidden_packages\":[\"com.zhiliaoapp.musically\",\"org.mozilla.firefox\",\"com.brave.browser\",\"com.duckduckgo.mobile.android\"],\"private_dns_host\":\"family.adguard-dns.com\",\"user_restrictions\":[\"no_safe_boot\",\"no_factory_reset\",\"no_config_date_time\",\"no_config_private_dns\",\"no_add_user\",\"no_add_managed_profile\",\"no_install_unknown_sources_globally\"]},\"friction\":{\"break_glass_claim_minutes\":120,\"break_glass_hours\":72,\"claim_window_minutes\":15,\"cooldown_minutes\":60,\"min_typing_seconds\":75,\"typing_words\":100},\"meta\":{\"schema_version\":1},\"schedules\":[{\"days\":[\"mon\",\"tue\",\"wed\",\"thu\",\"fri\"],\"end\":\"17:00\",\"extra_restrictions\":[],\"extra_url_blocklist\":[\"*?tbm=isch\",\"*?udm=2\"],\"name\":\"deep_work\",\"start\":\"09:00\",\"suspend_packages\":[\"com.instagram.android\",\"com.reddit.frontpage\",\"com.google.android.googlequicksearchbox\"]}]}",
+      "policy_hash": "360461211ccf563a5327ad4fae648e2c4125302fc1a37bab348bfc62055a5456"
+    }
+  ],
+  "ed25519": {
+    "key_source": "RFC 8032 section 7.1 TEST 1 (key A) and TEST 2 (key B)",
+    "key_a": {
+      "seed_hex": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+      "public_key_b64": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+      "public_key_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+    },
+    "key_b": {
+      "seed_hex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+      "public_key_b64": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+      "public_key_hex": "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"
+    },
+    "rfc8032_test1_empty_message_signature_hex": "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+  },
+  "signing": {
+    "message_format": "METHOD + \"\\n\" + PATH + \"\\n\" + TIMESTAMP + \"\\n\" + NONCE + \"\\n\" + LOWERCASE_HEX(SHA256(RAW_REQUEST_BODY))",
+    "signer": "key_a",
+    "valid": [
+      {
+        "name": "status_get_empty_body",
+        "method": "GET",
+        "path": "/v1/status",
+        "timestamp": "1767225600",
+        "nonce": "3f2b8c1e-6a4d-4f7b-9c2e-1d5a8b7e4c90",
+        "body_utf8": "",
+        "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "signed_message": "GET\n/v1/status\n1767225600\n3f2b8c1e-6a4d-4f7b-9c2e-1d5a8b7e4c90\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "signature_b64": "CES5woYvaf9AwgFCTMfRehFUv7JbOY+OiUA1CXRg+c8ic+wlZXOe5Vmr3KAWhgOLoY0724QzpDKnUatg7rqYAg=="
+      },
+      {
+        "name": "policy_apply_example_config",
+        "method": "POST",
+        "path": "/v1/policy/apply",
+        "timestamp": "1767225660",
+        "nonce": "a1c4e7f0-2b5d-4e8a-9f1c-3d6b9e2a5c7f",
+        "body_utf8": "{\"baseline\":{\"accessibility_modules\":[\"instagram_reels\",\"youtube_shorts\"],\"allowed_browsers\":[\"com.android.chrome\"],\"allowed_vpns\":[\"com.tailscale.ipn\"],\"chrome\":{\"dns_over_https_mode\":\"off\",\"force_google_safe_search\":true,\"force_youtube_restrict\":2,\"incognito_mode_availability\":1,\"url_allowlist\":[],\"url_blocklist\":[\"tiktok.com\",\"youtube.com/shorts\",\"instagram.com/reels\",\"yandex.com\",\"yandex.ru\",\"chrome://flags\"]},\"hidden_packages\":[\"com.zhiliaoapp.musically\",\"org.mozilla.firefox\",\"com.brave.browser\",\"com.duckduckgo.mobile.android\"],\"private_dns_host\":\"family.adguard-dns.com\",\"user_restrictions\":[\"no_safe_boot\",\"no_factory_reset\",\"no_config_date_time\",\"no_config_private_dns\",\"no_add_user\",\"no_add_managed_profile\",\"no_install_unknown_sources_globally\"]},\"friction\":{\"break_glass_claim_minutes\":120,\"break_glass_hours\":72,\"claim_window_minutes\":15,\"cooldown_minutes\":60,\"min_typing_seconds\":75,\"typing_words\":100},\"meta\":{\"schema_version\":1},\"schedules\":[{\"days\":[\"mon\",\"tue\",\"wed\",\"thu\",\"fri\"],\"end\":\"17:00\",\"extra_restrictions\":[],\"extra_url_blocklist\":[\"*?tbm=isch\",\"*?udm=2\"],\"name\":\"deep_work\",\"start\":\"09:00\",\"suspend_packages\":[\"com.instagram.android\",\"com.reddit.frontpage\",\"com.google.android.googlequicksearchbox\"]}]}",
+        "body_sha256": "360461211ccf563a5327ad4fae648e2c4125302fc1a37bab348bfc62055a5456",
+        "signed_message": "POST\n/v1/policy/apply\n1767225660\na1c4e7f0-2b5d-4e8a-9f1c-3d6b9e2a5c7f\n360461211ccf563a5327ad4fae648e2c4125302fc1a37bab348bfc62055a5456",
+        "signature_b64": "iY2Cwj30pw7T1AKeLLfGYDmfGgnFdPd+oW4Db1YJf/Dxf5wYBwxlD0egn/2PInAL14r3pNMHOln70U1yntJtBw=="
+      }
+    ],
+    "invalid": [
+      {
+        "name": "tampered_path",
+        "reason": "path changed after signing",
+        "public_key_b64": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+        "signed_message": "GET\n/v1/policy/apply\n1767225600\n3f2b8c1e-6a4d-4f7b-9c2e-1d5a8b7e4c90\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "signature_b64": "CES5woYvaf9AwgFCTMfRehFUv7JbOY+OiUA1CXRg+c8ic+wlZXOe5Vmr3KAWhgOLoY0724QzpDKnUatg7rqYAg==",
+        "expected_valid": false
+      },
+      {
+        "name": "tampered_timestamp",
+        "reason": "timestamp changed after signing",
+        "public_key_b64": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+        "signed_message": "GET\n/v1/status\n1767225601\n3f2b8c1e-6a4d-4f7b-9c2e-1d5a8b7e4c90\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "signature_b64": "CES5woYvaf9AwgFCTMfRehFUv7JbOY+OiUA1CXRg+c8ic+wlZXOe5Vmr3KAWhgOLoY0724QzpDKnUatg7rqYAg==",
+        "expected_valid": false
+      },
+      {
+        "name": "tampered_body",
+        "reason": "non-empty body hash substituted",
+        "public_key_b64": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+        "signed_message": "GET\n/v1/status\n1767225600\n3f2b8c1e-6a4d-4f7b-9c2e-1d5a8b7e4c90\n44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "signature_b64": "CES5woYvaf9AwgFCTMfRehFUv7JbOY+OiUA1CXRg+c8ic+wlZXOe5Vmr3KAWhgOLoY0724QzpDKnUatg7rqYAg==",
+        "expected_valid": false
+      },
+      {
+        "name": "wrong_public_key",
+        "reason": "signed by key A, verified with key B",
+        "public_key_b64": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "signed_message": "GET\n/v1/status\n1767225600\n3f2b8c1e-6a4d-4f7b-9c2e-1d5a8b7e4c90\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "signature_b64": "CES5woYvaf9AwgFCTMfRehFUv7JbOY+OiUA1CXRg+c8ic+wlZXOe5Vmr3KAWhgOLoY0724QzpDKnUatg7rqYAg==",
+        "expected_valid": false
+      },
+      {
+        "name": "lowercase_method",
+        "reason": "method must be uppercase",
+        "public_key_b64": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+        "signed_message": "get\n/v1/status\n1767225600\n3f2b8c1e-6a4d-4f7b-9c2e-1d5a8b7e4c90\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "signature_b64": "CES5woYvaf9AwgFCTMfRehFUv7JbOY+OiUA1CXRg+c8ic+wlZXOe5Vmr3KAWhgOLoY0724QzpDKnUatg7rqYAg==",
+        "expected_valid": false
+      }
+    ]
+  },
+  "timestamp_skew": {
+    "rule": "reject if |phone_now - timestamp| > 60",
+    "cases": [
+      {
+        "phone_now": 1767225600,
+        "timestamp": 1767225600,
+        "expected": "accept"
+      },
+      {
+        "phone_now": 1767225600,
+        "timestamp": 1767225660,
+        "expected": "accept"
+      },
+      {
+        "phone_now": 1767225600,
+        "timestamp": 1767225540,
+        "expected": "accept"
+      },
+      {
+        "phone_now": 1767225600,
+        "timestamp": 1767225661,
+        "expected": "reject"
+      },
+      {
+        "phone_now": 1767225600,
+        "timestamp": 1767225539,
+        "expected": "reject"
+      }
+    ]
+  }
+}
