@@ -1,0 +1,20 @@
+# Build output
+/dist/
+desktop/dist/
+android/.gradle/
+android/**/build/
+android/local.properties
+.idea/
+*.iml
+
+# Keys and signing material never enter the repository (constitution VI)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+outswitch_ed25519*
+.env
+
+# Python
+__pycache__/
