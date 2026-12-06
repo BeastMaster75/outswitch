@@ -28,15 +28,12 @@ hidden_packages = [
   "com.duckduckgo.mobile.android"
 ]
 
-user_restrictions = [
-  "no_safe_boot",
-  "no_factory_reset",
-  "no_config_date_time",
-  "no_config_private_dns",
-  "no_add_user",
-  "no_add_managed_profile",
-  "no_install_unknown_sources_globally"
-]
+# Extra restrictions ON TOP of the hardcoded floor (architecture.md §3), which is always
+# applied and cannot be removed: safe boot, factory reset, date/time, Private DNS, add user,
+# add managed profile, unknown sources (+ debugging features in release builds).
+# Values are UserManager constant values. Unknown values, floor values and "no_config_vpn"
+# are rejected with 422.
+user_restrictions = ["no_config_tethering"]
 
 # Enforced in v0.3+ with liveness watchdog
 accessibility_modules = ["instagram_reels", "youtube_shorts"]

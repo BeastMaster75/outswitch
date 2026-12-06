@@ -33,27 +33,30 @@ One rule governs the entire design: **the phone is the sole source of truth, and
 
 ## 3. Pure State Reconciler
 
-No event handler ever calls `setPackagesSuspended` or `setApplicationHidden` imperatively. Every trigger invokes one pure function:
+No event handler ever calls `setPackagesSuspended` or `setApplicationHidden` imperatively. Every trigger invokes one pure function, and `reconcile()` is the only code allowed to call `DevicePolicyManager` mutators. The single exception is break-glass `clearDeviceOwnerApp()` (`protocol.md` §6), which ends enforcement rather than applying a policy. (Self-update uses `PackageInstaller`, not `DevicePolicyManager`.)
 
 ```text
 reconcile(activePolicy, now, isAccessibilityAlive, installedPackages)
-  -> compute desired (hiddenPackages, suspendedPackages, userRestrictions, chromeBundle, privateDnsHost)
+  -> compute desired (hiddenPackages, suspendedPackages, userRestrictions = RESTRICTION_FLOOR ∪ policy.user_restrictions, chromeBundle, privateDnsHost)
   -> diff against current DPM state & apply
 ```
 
 ### Triggers
-- **Event triggers (fast path):** policy push, `AlarmManager.setExactAndAllowWhileIdle` schedule boundary, `BOOT_COMPLETED`, `TIMEZONE_CHANGED`, Accessibility `onUnbind()`, `JobScheduler.addTriggerContentUri(ENABLED_ACCESSIBILITY_SERVICES)`, and `ACTION_PACKAGE_ADDED` (registered dynamically inside the running `AccessibilityService`).
+- **Event triggers (fast path):** policy push, `AlarmManager.setExactAndAllowWhileIdle` schedule boundary, `BOOT_COMPLETED`, `TIMEZONE_CHANGED`, Accessibility `onServiceConnected()` (lifts the liveness penalty immediately) and `onUnbind()`, `JobScheduler.addTriggerContentUri(ENABLED_ACCESSIBILITY_SERVICES)`, and `ACTION_PACKAGE_ADDED` (registered dynamically inside the running `AccessibilityService`).
 - **Periodic backstop (guarantee):** a `PeriodicWorkRequest` every 15 minutes runs `reconcile()`. This is the only trigger that does not depend on a live process or a state change, so it is what catches: a silently killed Accessibility process, packages installed while the dynamic receiver was dead (via `PackageManager.getChangedPackages(lastSeq)`), a `hidden_packages` app reinstalled from Play (hiding has no effect on an app that isn't installed, so it must be re-applied after reinstall), and schedule boundaries delayed by Doze or a missing exact-alarm grant. Worst-case exposure is one interval.
 
 ### Accessibility Liveness
-- The service writes `heartbeat_mono_ms = SystemClock.elapsedRealtime()` (plus `BOOT_COUNT`) to storage on connect and every 60s while connected.
-- `isAccessibilityAlive` = service listed in `AccessibilityManager.getEnabledAccessibilityServiceList()` **and** heartbeat from the current boot **and** `now - heartbeat_mono_ms <= 3 min`.
+- The service writes `heartbeat_uptime_ms = SystemClock.uptimeMillis()` (plus `BOOT_COUNT`) to storage on connect and every 60s while connected (a `Handler`/coroutine timer).
+- `isAccessibilityAlive` = service listed in `AccessibilityManager.getEnabledAccessibilityServiceList()` **and** heartbeat from the current boot **and** `SystemClock.uptimeMillis() - heartbeat_uptime_ms <= 3 min`.
+- **Why `uptimeMillis()`, not `elapsedRealtime()`:** `Handler` and coroutine timers run on `uptimeMillis()`, which stops while the CPU is in deep sleep. Measured against `elapsedRealtime()`, every heartbeat would look stale after a few minutes of screen-off sleep, so the next backstop run would wrongly suspend YouTube and Instagram. Measured in uptime, sleep pauses both sides equally, and a killed process is still detected after 3 minutes of awake time, which is exactly when the phone is in use.
 - Event triggers make detection fast when they fire; the periodic backstop makes it certain when they don't.
 
 ### Android Device Owner Enforcement Stack
-- **Self-defense:** `setUninstallBlocked` and `setUserControlDisabledPackages` on `com.outswitch` and `com.android.chrome`. `setAutoTimeEnabled(true)`, `setAutoTimeZoneEnabled(true)`, and `DISALLOW_CONFIG_DATE_TIME`.
-- **OS lockdown:** `DISALLOW_SAFE_BOOT`, `DISALLOW_FACTORY_RESET`, `DISALLOW_CONFIG_PRIVATE_DNS`, `DISALLOW_ADD_USER`, `DISALLOW_ADD_MANAGED_PROFILE`, `DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY`. Blocking Settings factory reset keeps the slow break-glass the only realistic exit; a recovery-mode wipe remains as the unblockable last resort. (`DISALLOW_DEBUGGING_FEATURES` enabled only in non-`testOnly` release builds after break-glass is verified.)
-- **DNS switch rule:** Switching between `family.adguard-dns.com` and `family-filter-dns.cleanbrowsing.org` is allowed without a `LOOSEN` unlock; any other host is rejected/classified as `LOOSEN`.
+- **Self-defense:** `setUninstallBlocked` and `setUserControlDisabledPackages` on `com.outswitch` and `com.android.chrome`. `setAutoTimeEnabled(true)` and `setAutoTimeZoneEnabled(true)`, locked by `DISALLOW_CONFIG_DATE_TIME` from the floor below (the 60s request-timestamp check depends on a correct clock).
+- **Restriction floor (hardcoded, not configurable):** `RESTRICTION_FLOOR` = `DISALLOW_SAFE_BOOT`, `DISALLOW_FACTORY_RESET`, `DISALLOW_CONFIG_DATE_TIME`, `DISALLOW_CONFIG_PRIVATE_DNS`, `DISALLOW_ADD_USER`, `DISALLOW_ADD_MANAGED_PROFILE`, `DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY`, plus `DISALLOW_DEBUGGING_FEATURES` in non-`testOnly` release builds only (enabled after break-glass is verified). The floor is always applied and no policy, even an unlocked one, can remove it. Blocking Settings factory reset keeps the slow break-glass the only realistic exit; a recovery-mode wipe remains as the unblockable last resort.
+  - Reference the `UserManager.DISALLOW_*` constants in Kotlin, never string literals: the values are not uniformly `no_*` (e.g. `DISALLOW_CONFIG_PRIVATE_DNS` is `"disallow_config_private_dns"`).
+  - `user_restrictions` in `outswitch.toml` lists only **extra** restrictions on top of the floor. Each entry must be a known `UserManager` restriction value; unknown values, floor values (redundant, and would imply they are removable) and `no_config_vpn` (see §2) are rejected with `422`.
+- **DNS switch rule:** Switching between `family.adguard-dns.com` and `family-filter-dns.cleanbrowsing.org` is allowed without a `LOOSEN` unlock; any other host is rejected with `422` and can never be applied, not even with an unlock.
 
 ---
 

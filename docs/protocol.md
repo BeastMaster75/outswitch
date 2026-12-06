@@ -19,6 +19,11 @@
 METHOD + "\n" + PATH + "\n" + TIMESTAMP + "\n" + NONCE + "\n" + LOWERCASE_HEX(SHA256(RAW_REQUEST_BODY))
 ```
 
+### Unlock Token Header (v0.2+, only where required)
+- `X-Outswitch-Unlock-Token`: the single-use `unlock_token` from `/v1/unlock/claim`, sent on a `/v1/policy/apply` whose diff is `LOOSEN_REQUIRED` and on every `/v1/app/update`.
+- It is a header, not a body field, because both bodies must hash to the unlock's `target_hash`: the `/v1/policy/apply` body is exactly the canonical policy JSON (§3), and the `/v1/app/update` body is the raw APK.
+- It is not part of the signed message. It does not need to be: the request still needs a valid signature, and the token is useless for any body other than the one whose hash it is bound to.
+
 ## 3. Canonical Policy Hashing
 
 The desktop CLI parses `outswitch.toml` and serializes it to canonical JSON (lexicographically sorted keys, no insignificant whitespace, UTF-8) before computing `policy_hash = LOWERCASE_HEX(SHA256(canonical_json))`. Non-ASCII is emitted raw, and `<`, `>`, `&` are **not** escaped (Go's `encoding/json` escapes them by default; use `json.Encoder.SetEscapeHTML(false)`). Integers only, no floats. The full rules and cases live in `schemas/test-vectors.json`, which both Go and Kotlin must pass.
@@ -27,21 +32,30 @@ The desktop CLI parses `outswitch.toml` and serializes it to canonical JSON (lex
 
 | Endpoint | Method | Version | Purpose |
 | :--- | :--- | :---: | :--- |
-| `/v1/status` | `GET` | v0.1 | Returns `schema_version`, `device_owner`, `policy_hash`, `private_dns`, `hidden_count`, `accessibility_alive`, `break_glass_active`, and pending unlock state. |
-| `/v1/policy/apply` | `POST` | v0.1 | Validates schema, DNS allowlist and friction bounds (§5.2), persists canonical JSON atomically, runs `PolicyReconciler.reconcile()`. In v0.2+, requires `unlock_token` if diff is `LOOSEN_REQUIRED`. |
+| `/v1/status` | `GET` | v0.1 | Returns `schema_version`, `device_owner`, `policy_hash`, `private_dns`, `hidden_count`, `accessibility_alive`, `exact_alarms_allowed` (`AlarmManager.canScheduleExactAlarms()`, see `provisioning.md` step 4), `break_glass_active`, and pending unlock state. |
+| `/v1/policy/apply` | `POST` | v0.1 | Validates schema, DNS allowlist and friction bounds (§5.2), persists canonical JSON atomically, runs `PolicyReconciler.reconcile()`. The body is the canonical policy JSON; the phone re-canonicalizes it and computes `policy_hash` itself. In v0.2+, requires `X-Outswitch-Unlock-Token` (§2) if diff is `LOOSEN_REQUIRED`. |
 | `/v1/policy/diff` | `POST` | v0.2 | Dry-run diff classifying proposed config as `NOOP`, `TIGHTEN_ONLY`, or `LOOSEN_REQUIRED` with weakened fields listed. |
 | `/v1/unlock/request` | `POST` | v0.2 | Issues a typing challenge bound to a `target_kind` (`policy` or `app_update`) and `target_hash` (`policy_hash`, or `LOWERCASE_HEX(SHA256(apk_bytes))`). |
 | `/v1/unlock/verify` | `POST` | v0.2 | Verifies exact typed text + elapsed time; starts monotonic cooldown. |
 | `/v1/unlock/claim` | `POST` | v0.2 | Claims single-use `unlock_token` bound to `target_kind` + `target_hash` during the claim window. |
-| `/v1/app/update` | `POST` | v1.0 | Body is the raw APK (covered by the request signature's body hash). Requires an `unlock_token` for `app_update` matching the APK's SHA-256. Phone rejects a lower `versionCode`, then installs via a `PackageInstaller` session; Android rejects a different signing certificate. |
+| `/v1/app/update` | `POST` | v1.0 | Body is the raw APK (covered by the request signature's body hash). Requires `X-Outswitch-Unlock-Token` (§2) for an `app_update` unlock matching the APK's SHA-256. Phone rejects a lower `versionCode`, then installs via a `PackageInstaller` session; Android rejects a different signing certificate. |
 
 ## 5. Monotonic Diffing & Unlock Handshake (v0.2)
 
 ### 5.1 Classification
 
-A change is `TIGHTEN_ONLY` only if the new policy is **at least as strict as the old one in every dimension**. Anything else (including a mix of tightening and loosening) is `LOOSEN_REQUIRED`.
+A change is `TIGHTEN_ONLY` only if the new policy is **at least as strict as the old one in every dimension**. Anything else (including a mix of tightening and loosening) is `LOOSEN_REQUIRED`. A change to any field without a direction defined below is also `LOOSEN_REQUIRED`.
 
 - **Sets:** adding to `hidden_packages`, `user_restrictions`, `accessibility_modules`, `url_blocklist` is tighter; removing from `allowed_browsers`, `allowed_vpns`, `url_allowlist` is tighter. The reverse of each is looser.
+- **`[baseline.chrome]` values:**
+
+| Key | Tighter when | Allowed values (phone-enforced) |
+| :--- | :--- | :--- |
+| `force_google_safe_search` | `false` → `true` | `true`, `false` |
+| `force_youtube_restrict` | increased (0 off, 1 moderate, 2 strict) | 0 – 2 |
+| `incognito_mode_availability` | changed **to** `1` (disabled); any other change is looser, including `0` ↔ `2` (`2` forces incognito, which hides history) | 0 – 2 |
+| `dns_over_https_mode` | n/a, fixed | `"off"` only, so Chrome always uses the system Private DNS |
+
 - **`[friction]` values** have a per-key direction (a longer claim window is *looser*):
 
 | Key | Tighter when | Bounds (phone-enforced) |
@@ -53,19 +67,25 @@ A change is `TIGHTEN_ONLY` only if the new policy is **at least as strict as the
 | `break_glass_hours` | increased | 24 – 168 |
 | `break_glass_claim_minutes` | **decreased** | 30 – 240 |
 
-- **Schedules:** compare the *effective* policy, not the schedule entries. Evaluate both policies at every minute of the week (10,080 slots); the change is tighter only if, at every slot, the new effective blocked set (suspended packages, extra URL blocks, extra restrictions) is a superset of the old one. This correctly treats shifting a window (09–17 → 10–18) as `LOOSEN`, and moving a package from `hidden_packages` into a schedule as `LOOSEN`.
+- **Schedules:** compare the *effective* policy, not the schedule entries. Evaluate both policies at every minute of the week (10,080 slots). At each slot the effective policy is baseline plus every active schedule:
+  - each package's block level: `none` < `suspended` (`suspend_packages`) < `hidden` (`hidden_packages`);
+  - blocked URLs: `url_blocklist` ∪ active `extra_url_blocklist`;
+  - restrictions: `user_restrictions` ∪ active `extra_restrictions` (the floor is constant, so it never differs).
+
+  The change is tighter only if, at every slot, no package's level goes down and the URL and restriction sets are supersets of the old ones (with `url_allowlist` a subset, per the set rule above). This treats shifting a window (09–17 → 10–18) and moving a package from `hidden_packages` into a schedule as `LOOSEN`, while moving a package from a schedule into `hidden_packages`, or a URL from `extra_url_blocklist` into `url_blocklist`, is correctly `TIGHTEN_ONLY`.
+- **Schedule windows:** `start`/`end` are `"HH:MM"` (`00:00`–`23:59`) in the phone's local time zone; a window covers `[start, end)`. If `end < start` the window runs past midnight into the next day, and `days` names the day it starts on. `start == end` is rejected with `422`.
 - **DNS:** switching between the two allowlisted family hosts is neutral; any other host is rejected.
 - **App updates** are always `LOOSEN_REQUIRED`.
 
 ### 5.2 Friction Bounds
 
-Bounds are validated on the phone on every `/v1/policy/apply` (from v0.1, even before friction is enforced). A policy outside the bounds is rejected with `422` regardless of direction. Purpose: an instant "tighten" must never be able to make unlocking or break-glass impossible (e.g. `min_typing_seconds = 601` can never pass; `cooldown_minutes = 100000` will be cancelled by the next reboot; an unbounded `break_glass_hours` removes the recovery path).
+Bounds are validated on the phone on every `/v1/policy/apply` (from v0.1, even before friction is enforced), together with the other value checks that do not depend on a diff: the `[baseline.chrome]` allowed values (§5.1), the DNS host allowlist, `user_restrictions` entries (`architecture.md` §3) and schedule times. A policy that fails any of them is rejected with `422` regardless of direction. Purpose: an instant "tighten" must never be able to make unlocking or break-glass impossible (e.g. `min_typing_seconds = 601` can never pass; `cooldown_minutes = 100000` will be cancelled by the next reboot; an unbounded `break_glass_hours` removes the recovery path).
 
 ### 5.3 Unlock Flow
 1. **Challenge:** Phone generates `challenge_id` + `typing_words` (default 100 random dictionary words with mixed punctuation) and records `issued_mono_ms = SystemClock.elapsedRealtime()`.
 2. **Verification:** Must match byte-for-byte with `min_typing_seconds <= elapsed <= 600s`. Any failure invalidates `challenge_id`. The challenge is answered on the desktop and is therefore scriptable; it is a speed bump, not the guarantee (see `architecture.md` §2).
 3. **Cooldown (the real guarantee):** Phone persists `ready_mono_ms = elapsedRealtime() + cooldown_minutes * 60_000`, `claim_deadline_mono_ms = ready_mono_ms + claim_window_minutes * 60_000`, and `start_boot_count = Settings.Global.BOOT_COUNT`. **Rebooting cancels the cooldown.**
-4. **Claim:** Within `claim_window_minutes`, desktop calls `/v1/unlock/claim` to obtain a single-use `unlock_token` bound to the target, then submits `/v1/policy/apply` or `/v1/app/update`.
+4. **Claim:** Within `claim_window_minutes`, desktop calls `/v1/unlock/claim` to obtain a single-use `unlock_token` bound to the target, then submits `/v1/policy/apply` or `/v1/app/update` with it in `X-Outswitch-Unlock-Token` (§2).
 
 ## 6. Emergency Break-Glass (v0.2)
 

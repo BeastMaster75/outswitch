@@ -29,6 +29,7 @@ outswitch/
 │   ├── outswitch.example.toml   # Reference declarative config
 │   └── test-vectors.json        # Shared Ed25519 + SHA-256 test vectors (v0.1)
 ├── tools/brand/                 # Generator for everything in assets/brand/
+├── tools/testvectors/           # Regenerates derived fields of schemas/test-vectors.json
 ├── android/                     # Kotlin Android Device Owner app
 └── desktop/                     # Go core + CLI (Linux & Windows .exe); Wails GUI later
 ```

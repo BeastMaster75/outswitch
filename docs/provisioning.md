@@ -18,6 +18,14 @@ On Xiaomi / MIUI / HyperOS, the security toggles below can only be switched on w
 
 Remove every account (**Settings -> Passwords & accounts**): Google, Xiaomi/Mi Account, work profiles, etc. `dpm set-device-owner` rejects provisioning if *any* account is present. The toggles from step 1 stay on after signing out.
 
+### 2b. Remove extra users and profiles
+
+`dpm set-device-owner` also refuses when the device has more than one user. On Xiaomi, **Dual apps** (creates user `999`) and **Second space** each add a user, as do guest users and work profiles. Turn off every dual app, delete Second space (menu locations vary by MIUI/HyperOS version), then confirm only user `0` is left:
+
+```bash
+adb shell pm list users   # must list only UserInfo{0:...}
+```
+
 ### 3. Install, provision and pair (v0.1 `testOnly="true"`)
 
 ```bash
