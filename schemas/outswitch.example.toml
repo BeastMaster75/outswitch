@@ -2,13 +2,14 @@
 schema_version = 1
 
 [friction]
-# Lowering any value here is classified as LOOSEN (enforced in v0.2+)
-typing_words = 100
-min_typing_seconds = 75
-cooldown_minutes = 60
-claim_window_minutes = 15
-break_glass_hours = 72
-break_glass_claim_minutes = 120
+# Bounds validated from v0.1; LOOSEN classification enforced in v0.2+ (see protocol.md §5).
+# Raising a value is tighter, EXCEPT the two claim windows, where lowering is tighter.
+typing_words = 100               # 20-300
+min_typing_seconds = 75          # 10-300
+cooldown_minutes = 60            # 5-1440
+claim_window_minutes = 15        # 5-60 (lower = tighter)
+break_glass_hours = 72           # 24-168
+break_glass_claim_minutes = 120  # 30-240 (lower = tighter)
 
 [baseline]
 # Allowed dashboard-less DoT hosts:
@@ -16,7 +17,7 @@ break_glass_claim_minutes = 120
 # - "family-filter-dns.cleanbrowsing.org"
 private_dns_host = "family.adguard-dns.com"
 
-# Exempt from v0.3 auto-quarantine
+# v0.3: every installed browser/VPN not listed here is hidden (pre-installed OEM ones included)
 allowed_browsers = ["com.android.chrome"]
 allowed_vpns = ["com.tailscale.ipn"]
 

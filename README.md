@@ -5,7 +5,7 @@ An open-source, tamper-resistant Android Device Owner distraction blocker contro
 ## Core Philosophy
 
 1. **The phone is the sole source of truth; the desktop is an untrusted remote.** All policy diffing, friction checks, monotonic cooldowns, and Device Owner enforcement live on Android.
-2. **Hard on impulses, intentional on desktop.** Tightening rules applies immediately. Weakening any rule requires passing phone-verified boring friction (100-word exact typing challenge + monotonic cooldown) from your PC.
+2. **Hard on impulses, intentional on desktop.** Tightening rules applies immediately. Weakening any rule requires a 100-word typing challenge on your PC (a deliberate speed bump) followed by a phone-enforced monotonic cooldown (the real guarantee).
 3. **No cloud MDM, no dashboard backdoors.** Uses public, non-configurable family DNS-over-TLS endpoints and direct signed HTTP over LAN/Tailscale.
 
 ## Repository Structure
@@ -27,7 +27,7 @@ outswitch/
 
 ## Roadmap
 
-- **v0.1 (Vertical Slice):** `testOnly="true"` Android Device Owner app, pure `PolicyReconciler` (Private DNS, hidden apps, Chrome Managed Configurations), Ed25519-authenticated Ktor HTTP server, and cross-platform Go CLI (`init`, `pair`, `status`, `apply`) compiling to Linux & `outswitch.exe`.
-- **v0.2 (Friction & Schedules):** Phone-side monotonic policy diffing (`TIGHTEN` vs `LOOSEN`), 100-word typing challenge TUI, reboot-cancelling cooldown, `AlarmManager` schedules, and 72-hour break-glass recovery.
-- **v0.3 (Surface Defense):** `AccessibilityService` for Instagram Reels & YouTube Shorts with liveness watchdog, plus auto-quarantine for newly installed browsers/VPNs.
-- **v1.0 (Release):** Flip `testOnly="false"`, enable `DISALLOW_DEBUGGING_FEATURES`, verify break-glass recovery, and optionally wrap `desktop/core` in a Wails + React GUI.
+- **v0.1 (Vertical Slice):** `testOnly="true"` Android Device Owner app, pure `PolicyReconciler` (Private DNS, hidden apps, Chrome Managed Configurations), Ed25519-authenticated (Tink) Ktor HTTP server, 15-minute periodic reconcile backstop, friction-bounds validation, and cross-platform Go CLI (`init`, `pair`, `status`, `apply`) compiling to Linux & `outswitch.exe`.
+- **v0.2 (Friction & Schedules):** Phone-side monotonic policy diffing (`TIGHTEN` vs `LOOSEN`, per-key friction direction, minute-of-week schedule comparison), 100-word typing challenge TUI, reboot-cancelling cooldown, `AlarmManager` schedules, and 72-hour break-glass recovery.
+- **v0.3 (Surface Defense):** `AccessibilityService` for Instagram Reels & YouTube Shorts with heartbeat liveness watchdog, plus quarantine of all installed browsers/VPNs (pre-installed OEM browsers included) outside the allowlists.
+- **v1.0 (Release):** Flip `testOnly="false"`, enable `DISALLOW_DEBUGGING_FEATURES`, verify break-glass recovery, add the signed `/v1/app/update` self-update path, and optionally wrap `desktop/core` in a Wails + React GUI.

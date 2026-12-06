@@ -6,7 +6,7 @@ One rule governs the entire design: **the phone is the sole source of truth, and
 
 | Component | Stack | Responsibility |
 | :--- | :--- | :--- |
-| **Android App** (`android/`) | Kotlin (`minSdk 30`, `targetSdk 36`), 1-screen Jetpack Compose UI, Ktor CIO embedded HTTP, Ed25519 (`java.security`/Tink), `WorkManager` | Device Owner enforcement, pure state reconciler, Accessibility interceptor + liveness watchdog, friction/cooldown state machine, break-glass. |
+| **Android App** (`android/`) | Kotlin (`minSdk 30`, `targetSdk 36`), 1-screen Jetpack Compose UI, Ktor CIO embedded HTTP, Ed25519 via **Tink** (not `java.security`, which lacks Ed25519 below API 33), `WorkManager` | Device Owner enforcement, pure state reconciler, Accessibility interceptor + liveness watchdog, friction/cooldown state machine, break-glass. |
 | **Desktop Core & CLI** (`desktop/`) | Go (`1.25+`), stdlib `crypto/ed25519`, `pelletier/go-toml/v2`, Bubble Tea TUI | Edits/validates `outswitch.toml`, signs HTTP requests, renders typing-challenge TUI. Zero enforcement logic. Cross-compiles cleanly to `linux/amd64` and `windows/amd64` (`outswitch.exe`). |
 | **Desktop GUI (Future)** (`desktop/gui/`) | Wails + React | Wraps `desktop/core` directly without rewriting config, crypto, or sync logic. |
 
@@ -23,15 +23,17 @@ One rule governs the entire design: **the phone is the sole source of truth, and
 | **VPN & Transport** | Omit `DISALLOW_CONFIG_VPN`; sync over Tailscale/LAN HTTP | Android's strict Private DNS (`PRIVATE_DNS_MODE_PROVIDER_HOSTNAME`) fails closed rather than leaking to VPN DNS, so keeping Tailscale functional does not weaken filtering. |
 | **Chrome Policies** | Valid Chromium `URLBlocklist` syntax passed as JSON `String` (`putString`) | `putStringArray` fails silently on Android Chrome. Use prefix-matched paths (`youtube.com/shorts`, `instagram.com/reels`) and query-token filters (`*?tbm=isch`, `*?udm=2`). Omit desktop-only `BrowserGuestModeEnabled`. |
 | **Google App & WebViews** | Suspend `com.google.android.googlequicksearchbox` during image-block schedules; rely on Family DoT SafeSearch for WebViews | Chrome Managed Configurations do not apply to the Google Search app or System WebView. |
-| **Play Store & Auto-Quarantine** | Keep Play Store open; auto-hide newly installed browsers/VPNs | Declare `QUERY_ALL_PACKAGES`, register `ACTION_PACKAGE_ADDED` dynamically inside the running `AccessibilityService`, and poll `PackageManager.getChangedPackages(lastSeq)` inside `reconcile()`. Any newly installed app declaring browser (`ACTION_VIEW` `http`/`https`) or `BIND_VPN_SERVICE` intents is hidden unless listed in `allowed_browsers` or `allowed_vpns`. |
-| **Reels & Shorts Enforcement** | `AccessibilityService` + liveness watchdog auto-suspend penalty | `setPermittedAccessibilityServices` cannot stop a user from toggling Accessibility off, and OEM battery killers (MIUI/HyperOS) can kill the process without flipping the setting. Check in-process `isServiceConnected` cross-checked with `AccessibilityManager.getEnabledAccessibilityServiceList()`, triggered on `onUnbind()` and OS-managed `JobScheduler.addTriggerContentUri(ENABLED_ACCESSIBILITY_SERVICES)`. If not genuinely alive, suspend YouTube and Instagram until restored. |
+| **Play Store & Browser/VPN Quarantine** | Keep Play Store open; hide **every installed** browser/VPN (pre-installed OEM apps included) not listed in `allowed_browsers`/`allowed_vpns` | See §4. Applying the rule only to *newly installed* apps would leave OEM browsers (Mi Browser `com.mi.globalbrowser`, Samsung Internet) usable, and they ignore Chrome policies. |
+| **Reels & Shorts Enforcement** | `AccessibilityService` + heartbeat-based liveness watchdog with auto-suspend penalty | `setPermittedAccessibilityServices` cannot stop a user from toggling Accessibility off, and OEM battery killers (MIUI/HyperOS) can kill the process **without** flipping the setting or calling `onUnbind()`. Event triggers alone cannot detect that, so liveness is a heartbeat (see §3). If not genuinely alive, suspend YouTube and Instagram until restored. |
+| **Typing Friction** | Typing challenge stays on the desktop TUI; the **monotonic cooldown is the real guarantee** | The user holds the private key, so the challenge is scriptable by design. It is a deliberate speed bump against impulses, not a security boundary. Anything that must hold against a determined user lives in the cooldown, the reboot-cancel rule, and the friction bounds (`protocol.md` §5). |
 | **Lockout Recovery** | 72-hour phone-side break-glass with 2-hour claim window + Bitwarden key backup | Prevents permanent factory-reset bricking if the Linux/Windows machine or Ed25519 key is lost while remaining too slow for impulses and impossible to pre-arm indefinitely. |
+| **App Self-Update (v1.0)** | Signed `/v1/app/update` endpoint; phone installs via `PackageInstaller` session (silent install as Device Owner) | In release builds ADB is disabled, unknown sources are blocked, and the app is not on Play, so without this there is no update path short of break-glass or a wipe. Android enforces same-signing-certificate; the phone also rejects version-code downgrades. Any update is classified `LOOSEN` because new code can disable enforcement. |
 
 ---
 
 ## 3. Pure State Reconciler
 
-No event handler ever calls `setPackagesSuspended` or `setApplicationHidden` imperatively. Every trigger—policy push, `AlarmManager.setExactAndAllowWhileIdle` schedule boundary, `BOOT_COMPLETED`, `TIMEZONE_CHANGED`, Accessibility state change, or package install—invokes one pure function:
+No event handler ever calls `setPackagesSuspended` or `setApplicationHidden` imperatively. Every trigger invokes one pure function:
 
 ```text
 reconcile(activePolicy, now, isAccessibilityAlive, installedPackages)
@@ -39,7 +41,26 @@ reconcile(activePolicy, now, isAccessibilityAlive, installedPackages)
   -> diff against current DPM state & apply
 ```
 
+### Triggers
+- **Event triggers (fast path):** policy push, `AlarmManager.setExactAndAllowWhileIdle` schedule boundary, `BOOT_COMPLETED`, `TIMEZONE_CHANGED`, Accessibility `onUnbind()`, `JobScheduler.addTriggerContentUri(ENABLED_ACCESSIBILITY_SERVICES)`, and `ACTION_PACKAGE_ADDED` (registered dynamically inside the running `AccessibilityService`).
+- **Periodic backstop (guarantee):** a `PeriodicWorkRequest` every 15 minutes runs `reconcile()`. This is the only trigger that does not depend on a live process or a state change, so it is what catches: a silently killed Accessibility process, packages installed while the dynamic receiver was dead (via `PackageManager.getChangedPackages(lastSeq)`), a `hidden_packages` app reinstalled from Play (hiding has no effect on an app that isn't installed, so it must be re-applied after reinstall), and schedule boundaries delayed by Doze or a missing exact-alarm grant. Worst-case exposure is one interval.
+
+### Accessibility Liveness
+- The service writes `heartbeat_mono_ms = SystemClock.elapsedRealtime()` (plus `BOOT_COUNT`) to storage on connect and every 60s while connected.
+- `isAccessibilityAlive` = service listed in `AccessibilityManager.getEnabledAccessibilityServiceList()` **and** heartbeat from the current boot **and** `now - heartbeat_mono_ms <= 3 min`.
+- Event triggers make detection fast when they fire; the periodic backstop makes it certain when they don't.
+
 ### Android Device Owner Enforcement Stack
 - **Self-defense:** `setUninstallBlocked` and `setUserControlDisabledPackages` on `com.outswitch` and `com.android.chrome`. `setAutoTimeEnabled(true)`, `setAutoTimeZoneEnabled(true)`, and `DISALLOW_CONFIG_DATE_TIME`.
 - **OS lockdown:** `DISALLOW_SAFE_BOOT`, `DISALLOW_FACTORY_RESET`, `DISALLOW_CONFIG_PRIVATE_DNS`, `DISALLOW_ADD_USER`, `DISALLOW_ADD_MANAGED_PROFILE`, `DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY`. Blocking Settings factory reset keeps the slow break-glass the only realistic exit; a recovery-mode wipe remains as the unblockable last resort. (`DISALLOW_DEBUGGING_FEATURES` enabled only in non-`testOnly` release builds after break-glass is verified.)
 - **DNS switch rule:** Switching between `family.adguard-dns.com` and `family-filter-dns.cleanbrowsing.org` is allowed without a `LOOSEN` unlock; any other host is rejected/classified as `LOOSEN`.
+
+---
+
+## 4. Browser & VPN Detection (v0.3)
+
+Runs inside `reconcile()` over **all** installed packages for the user, system apps included, not only new installs.
+
+- **Browser:** a package is a browser if it resolves `ACTION_VIEW` + `CATEGORY_BROWSABLE` for a web address no app can claim, e.g. `https://<random-uuid>.invalid/` (`PackageManager.queryIntentActivities` with `MATCH_ALL`), **or** it declares `CATEGORY_APP_BROWSER`. Do **not** use "has any `http`/`https` `ACTION_VIEW` filter": that matches every app with deep links (Reddit, Spotify, YouTube, banking apps) and would hide them.
+- **VPN:** a package is a VPN if it declares a service protected by `android.permission.BIND_VPN_SERVICE` (`queryIntentServices(Intent(VpnService.SERVICE_INTERFACE))`).
+- Matches not in `allowed_browsers` / `allowed_vpns` (and never `com.outswitch`) are added to the desired `hiddenPackages` set. Requires `QUERY_ALL_PACKAGES`.

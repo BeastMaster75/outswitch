@@ -13,6 +13,8 @@ Build the minimal end-to-end vertical slice of **outswitch**: an open-source And
   - `hidden_packages`
   - `user_restrictions`
   - `com.android.chrome` Managed Configurations
+- Reconcile triggers: policy push, `BOOT_COMPLETED`, and a 15-minute `WorkManager` periodic backstop (re-hides `hidden_packages` apps reinstalled from Play).
+- Friction-bounds validation on `/v1/policy/apply` (`protocol.md` §5.2), even though friction itself is not enforced yet.
 - On-demand Ktor CIO HTTP server on port `8443` (toggled from a single Jetpack Compose screen; auto-stops after 10 minutes idle).
 - Ed25519 request authentication with 60s timestamp skew check and 2-minute nonce replay cache.
 - Go (`1.25+`) desktop module with UI-free `desktop/core` package and thin `desktop/cmd/outswitch` CLI (`init`, `pair`, `status`, `apply`), cross-compiling cleanly to `linux/amd64` and `windows/amd64` (`.exe`).
@@ -34,7 +36,8 @@ Build the minimal end-to-end vertical slice of **outswitch**: an open-source And
 3. **Pure Reconciler:** `PolicyReconciler.reconcile(policy)` is the only code allowed to call `DevicePolicyManager` mutators.
 4. **Chrome `URLBlocklist` Type Gotcha:** On Android Chrome, `URLBlocklist` and `URLAllowlist` in `setApplicationRestrictions` **must** be passed via `bundle.putString(key, jsonArrayString)` — never `putStringArray`. Use valid Chromium filter syntax (`youtube.com/shorts`, `instagram.com/reels`, `*?tbm=isch`, `*?udm=2`; never `*google.*` or trailing `/*`). Omit `BrowserGuestModeEnabled`.
 5. **Private DNS & VPN Boundary:** Lock `setGlobalPrivateDnsModeSpecifiedHost` strictly to the 2-entry allowlist (`family.adguard-dns.com`, `family-filter-dns.cleanbrowsing.org`) plus `DISALLOW_CONFIG_PRIVATE_DNS`. Do **not** set `DISALLOW_CONFIG_VPN`.
-6. **Signing Contract:**
+6. **Ed25519 on Android via Tink:** Do not use `java.security` Ed25519; it is unavailable below API 33 and `minSdk` is 30. Tink also takes the raw 32-byte public key directly.
+7. **Signing Contract:**
    - Headers: `X-Outswitch-Timestamp`, `X-Outswitch-Nonce`, `X-Outswitch-Signature` (standard Base64 Ed25519).
    - Signed message (UTF-8): `METHOD + "\n" + PATH + "\n" + TIMESTAMP + "\n" + NONCE + "\n" + LOWERCASE_HEX(SHA256(RAW_REQUEST_BODY))`.
 
@@ -53,4 +56,6 @@ GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o dist/outswitch.exe ./cmd/out
    - Listed `hidden_packages` disappear from launcher.
    - `chrome://policy` shows `ForceGoogleSafeSearch`, `ForceYouTubeRestrict = 2`, `IncognitoModeAvailability = 1`, `DnsOverHttpsMode = "off"`, and parsed `URLBlocklist`.
    - Force Stop and Uninstall are disabled for `com.outswitch`.
+   - A `hidden_packages` app that is uninstalled and reinstalled from Play is hidden again within 15 minutes.
+   - A policy with an out-of-bounds `[friction]` value is rejected with `422`.
 4. `adb shell dpm remove-active-admin com.outswitch/.dpm.AdminReceiver` cleanly unprovisions without factory resetting.
