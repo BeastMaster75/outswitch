@@ -1,4 +1,9 @@
-# outswitch
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/svg/banner-dark.svg">
+    <img alt="outswitch" src="assets/brand/svg/banner-light.svg" width="100%">
+  </picture>
+</h1>
 
 An open-source, tamper-resistant Android Device Owner distraction blocker controlled from a cross-platform desktop client (Linux & Windows `.exe`).
 
@@ -13,7 +18,9 @@ An open-source, tamper-resistant Android Device Owner distraction blocker contro
 ```text
 outswitch/
 ├── README.md
+├── assets/brand/                # Logo, app icons & banners for every platform (see docs/brand.md)
 ├── docs/
+│   ├── brand.md                 # Logo usage, colours, typography, per-platform icon map
 │   ├── architecture.md          # System architecture & locked-in engineering decisions
 │   ├── protocol.md              # Wire format, Ed25519 auth, REST API, unlock & break-glass
 │   ├── provisioning.md          # ADB Device Owner setup & Xiaomi/MIUI checklist
@@ -21,6 +28,7 @@ outswitch/
 ├── schemas/
 │   ├── outswitch.example.toml   # Reference declarative config
 │   └── test-vectors.json        # Shared Ed25519 + SHA-256 test vectors (v0.1)
+├── tools/brand/                 # Generator for everything in assets/brand/
 ├── android/                     # Kotlin Android Device Owner app
 └── desktop/                     # Go core + CLI (Linux & Windows .exe); Wails GUI later
 ```
