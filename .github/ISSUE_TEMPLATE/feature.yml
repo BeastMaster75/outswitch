@@ -1,0 +1,31 @@
+name: Feature or change
+description: Propose something new or a change to existing behaviour.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the problem first. Changes to enforcement, the wire protocol or the policy schema need a spec
+        (docs/rules.md, "Spec Pipeline"); the maintainer will say if yours does.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What can't you do today, or what goes wrong?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What you would change. Name exact values where they matter (bounds, timeouts, error codes).
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Component
+      multiple: true
+      options: [Android app, Desktop CLI, Wire protocol, Provisioning, Tooling or CI, Docs]
+    validations:
+      required: true

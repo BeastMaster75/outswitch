@@ -21,6 +21,18 @@ The project follows the usual GitHub open-source flow.
   touches when it touches any.
 - Rebase on `main` instead of merging `main` into a branch. Never force-push someone else's branch.
 
+## Issues
+
+All work is tracked in GitHub issues on this repository. There is no other tracker.
+
+- One issue per roadmap spec (label `spec`, milestone `v0.1`, `v0.2`, `v0.3` or `v1.0`). Its checklist follows
+  the Spec Pipeline steps; the coordinator ticks a step when its exit condition is met. The task breakdown
+  lives only in the spec's `tasks.md`, never copied into issues.
+- One issue per bug, proposal or routine change (`bug`, `enhancement`, `documentation` or `chore`, plus
+  `area: android`, `area: desktop`, `area: protocol` or `area: tooling`). A typo-sized fix may skip the issue.
+- A pull request names its issue with `Closes #n`. Security findings never go in an issue
+  ([SECURITY.md](../SECURITY.md)).
+
 ## Spec Pipeline
 
 Planning is the expensive part, and it is done before any code. Every step below is mandatory for spec
@@ -52,12 +64,12 @@ work. Skipping one requires Fares to say so in the current conversation, and the
 
 ### Roadmap Specs
 
-| Spec | Milestone | Status |
-| :--- | :--- | :--- |
-| `001-vertical-slice` | v0.1 | to specify (input: `docs/HANDOFF_v0.1.md`, which the spec replaces) |
-| `002-friction-schedules` | v0.2 | to specify |
-| `003-surface-defense` | v0.3 | to specify |
-| `004-release` | v1.0 | to specify |
+| Spec | Milestone | Issue | Status |
+| :--- | :--- | :--- | :--- |
+| `001-vertical-slice` | v0.1 | #2 | to specify (input: `docs/HANDOFF_v0.1.md`, which the spec replaces) |
+| `002-friction-schedules` | v0.2 | #3 | to specify |
+| `003-surface-defense` | v0.3 | #4 | to specify |
+| `004-release` | v1.0 | #5 | to specify |
 
 All four are specified and clarified up front, so cross-version contracts (reconciler signature, wire
 protocol, state machines) are locked early. Each one gets its plan, plan review and tasks only when the
