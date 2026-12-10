@@ -83,15 +83,36 @@ func writeCanonical(b *strings.Builder, v any) error {
 	return nil
 }
 
-// writeCanonicalString delegates to encoding/json with SetEscapeHTML(false) so '<', '>', '&'
-// and non-ASCII stay raw while quotes, backslashes and control characters stay escaped.
+// writeCanonicalString escapes only '"', '\\' and control characters (canonical_json_rules).
+// encoding/json is not used: it always escapes U+2028 and U+2029, which the phone emits raw,
+// so the two sides would hash such a string differently.
 func writeCanonicalString(b *strings.Builder, s string) {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	_ = enc.Encode(s) // encoding a string cannot fail
-	out := buf.Bytes()
-	b.Write(out[:len(out)-1]) // Encode always appends a newline
+	b.WriteByte('"')
+	for _, r := range s {
+		switch r {
+		case '"':
+			b.WriteString(`\"`)
+		case '\\':
+			b.WriteString(`\\`)
+		case '\b':
+			b.WriteString(`\b`)
+		case '\f':
+			b.WriteString(`\f`)
+		case '\n':
+			b.WriteString(`\n`)
+		case '\r':
+			b.WriteString(`\r`)
+		case '\t':
+			b.WriteString(`\t`)
+		default:
+			if r < 0x20 {
+				fmt.Fprintf(b, `\u%04x`, r)
+			} else {
+				b.WriteRune(r)
+			}
+		}
+	}
+	b.WriteByte('"')
 }
 
 // policyHash is LOWERCASE_HEX(SHA256(canonical JSON)); the phone always recomputes it
