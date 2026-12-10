@@ -26,11 +26,11 @@ scan() {
 android_main='^android/.*/src/main/.*\.kt$'
 android_kt='^android/.*\.kt$'
 
-# dpm-mutators: constitution IV. Only the reconciler (and its DPM gateway) may mutate device policy.
+# dpm-mutators: principle IV. Only the reconciler (and its DPM gateway) may mutate device policy.
 hits="$(scan "$android_main" '/(PolicyReconciler|DevicePolicyGateway)[A-Za-z]*\.kt$' \
   '\.(setApplicationHidden|setPackagesSuspended|addUserRestriction|clearUserRestriction|setApplicationRestrictions|setGlobalPrivateDns[A-Za-z]*|setUninstallBlocked|setUserControlDisabledPackages|setAutoTimeEnabled|setAutoTimeZoneEnabled|setPermittedAccessibilityServices|setLockTaskPackages|setPermissionGrantState)\(')"
 [[ -n "$hits" ]] && fail dpm-mutators \
-  "Only PolicyReconciler (via DevicePolicyGateway) may call DevicePolicyManager mutators (constitution IV). Compute the desired state and let reconcile() apply it." "$hits"
+  "Only PolicyReconciler (via DevicePolicyGateway) may call DevicePolicyManager mutators (principle IV). Compute the desired state and let reconcile() apply it." "$hits"
 
 # clearDeviceOwnerApp is the single exception, and only in break-glass code.
 hits="$(scan "$android_main" '/BreakGlass[A-Za-z]*\.kt$' 'clearDeviceOwnerApp\(')"
@@ -45,7 +45,7 @@ hits="$(scan "$android_main" - '"(no_[a-z_]+|disallow_[a-z_]+)"')"
 # tink-only: java.security Ed25519 is missing below API 33 and minSdk is 30.
 hits="$(scan "$android_kt" - 'getInstance\("(Ed25519|EdDSA)"|java\.security\.spec\.EdEC|java\.security\.interfaces\.EdEC')"
 [[ -n "$hits" ]] && fail tink-only \
-  "Ed25519 on Android must use Tink (Ed25519Verify with the raw 32-byte key), not java.security (constitution VI)." "$hits"
+  "Ed25519 on Android must use Tink (Ed25519Verify with the raw 32-byte key), not java.security (principle VI)." "$hits"
 
 # chrome-bundle: putStringArray silently fails for Chrome's list policies.
 hits="$(scan "$android_main" - 'putStringArray\(')"
@@ -57,12 +57,12 @@ hits="$(scan "$android_kt" - 'addUserRestriction\([^)]*(DISALLOW_CONFIG_VPN|no_c
 [[ -n "$hits" ]] && fail no-vpn-restriction \
   "DISALLOW_CONFIG_VPN is never set; Tailscale must keep working (architecture.md §2)." "$hits"
 
-# core-io: constitution VII. desktop/core returns values and errors; the CLI does all I/O.
+# core-io: principle VII. desktop/core returns values and errors; the CLI does all I/O.
 hits="$(scan '^desktop/core/.*\.go$' '_test\.go$' 'os\.(Stdin|Stdout|Stderr|Exit)\b|fmt\.Print|log\.(Print|Fatal|Panic)')"
 [[ -n "$hits" ]] && fail core-io \
-  "desktop/core must not read stdin, print, log or exit (constitution VII). Return a typed value or error from core.Service; let desktop/cmd print." "$hits"
+  "desktop/core must not read stdin, print, log or exit (principle VII). Return a typed value or error from core.Service; let desktop/cmd print." "$hits"
 
-# secrets: constitution VI. The PEM label is built from parts so this file does not match itself.
+# secrets: principle VI. The PEM label is built from parts so this file does not match itself.
 pem="-----BEGIN [A-Z ]*PRIVATE"" KEY-----"
 hits="$(scan '.' - "$pem")"
 keystores="$(printf '%s\n' "$files" | grep -Ei '\.(jks|keystore|p12|pfx)$' || true)"

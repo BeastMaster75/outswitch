@@ -5,8 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Describe the problem first. Changes to enforcement, the wire protocol or the policy schema need a spec
-        (docs/rules.md, "Spec Pipeline"); the maintainer will say if yours does.
+        Describe the problem first. Large changes to enforcement, the wire protocol or the policy schema
+        need a design proposal approved in this issue before a PR.
   - type: textarea
     id: problem
     attributes:

@@ -7,7 +7,7 @@ android/local.properties
 .idea/
 *.iml
 
-# Keys and signing material never enter the repository (constitution VI)
+# Keys and signing material never enter the repository (principle VI)
 *.jks
 *.keystore
 *.p12

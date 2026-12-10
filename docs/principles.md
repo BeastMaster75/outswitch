@@ -1,16 +1,4 @@
-<!--
-Sync Impact Report - 2026-12-06 (1.0.1)
-Version: 1.0.0 -> 1.0.1 (PATCH). Development Workflow: the plan review is "independent" (another person or
-another model family), not only cross-model, so contributors need no particular tooling. No principle changed;
-no spec exists yet, so nothing is out of compliance.
-
-Sync Impact Report - 2026-12-06
-Version: none -> 1.0.0 (initial ratification).
-Source: the locked decisions in docs/architecture.md and docs/protocol.md, turned into principles.
-Templates: plan-template.md "Constitution Check" gates on Principles I-VIII. No spec exists yet.
--->
-
-# outswitch Constitution
+# outswitch Principles
 
 outswitch is an open-source Android Device Owner distraction blocker. A user hands it control of their
 phone because they want to be stopped. Their impulses act against them, so the threat model includes the
@@ -79,35 +67,25 @@ Rationale: the user owns the desktop and the private key. Anything the desktop e
 ## Engineering Standards
 
 - **Stack**: Kotlin (`minSdk 30`, `targetSdk 36`), Ktor CIO, Tink, WorkManager on Android. Go 1.25+ with the
-  standard library first on the desktop. A new dependency MUST be justified in the plan, maintained, and
+  standard library first on the desktop. A new dependency MUST be justified in the PR, maintained, and
   license-compatible with the project license.
 - **Requirements quality**: every requirement is a number or a pass/fail check. Every acceptance criterion
   names the command (test, `adb shell dumpsys ...`, CLI call) that proves it.
 - **Device truth**: behaviour that depends on `DevicePolicyManager` is not done until it has been seen on a real
-  device and recorded in the spec's `verification.md`. Unit tests with fakes prove logic, not enforcement.
+  device and recorded in the PR. Unit tests with fakes prove logic, not enforcement.
 - **One place**: every rule, constant and validation lives in one place and is reused. A second copy of
   non-trivial logic is rejected in review.
-- **Simplicity**: build the smallest thing that meets the spec. Added complexity is justified in the plan's
-  Complexity Tracking.
+- **Simplicity**: build the smallest thing that solves the problem. Added complexity is justified in the PR.
 
 ## Development Workflow
 
-- Planning comes first. A milestone is a spec, and its spec, plan and tasks are approved before code is
-  written: `/speckit-specify`, `/speckit-clarify`, `/speckit-plan` (+ independent plan review),
-  `/speckit-tasks`, `/speckit-analyze`, then implementation. Detail: `docs/rules.md`.
-- Each plan includes a Constitution Check against Principles I-VIII. A violation is either removed or
-  recorded in Complexity Tracking with a reason.
-- All changes reach `main` through a pull request. Each commit or spec names the principles it touches.
-- A spec updates `docs/architecture.md`, `docs/protocol.md` and `docs/provisioning.md` before it merges, so
-  they always describe the current system.
+- All changes reach `main` through a pull request that passes `scripts/gates.sh`.
+- Large changes (enforcement, the wire protocol or the policy schema) start with a design proposal in the
+  GitHub issue, approved by the maintainer before code.
+- Pull requests update `docs/architecture.md`, `docs/protocol.md` and `docs/provisioning.md` in the same PR
+  when behaviour changes.
+- Bug fixes start with a failing test; enforcement changes report on-device checks in the PR.
 
 ## Governance
 
-This constitution overrides every other practice in the repository. An amendment needs a written reason, a
-new version number, and a note on any existing spec or code that no longer complies, with a dated plan to
-fix it. Versioning is semantic: MAJOR removes or redefines a principle, MINOR adds or materially expands one,
-PATCH clarifies wording. Compliance is checked at every plan (Constitution Check), every pull request and
-every release. A principle may be waived only by a written exception from the maintainer naming the risk and
-an expiry date.
-
-**Version**: 1.0.1 | **Ratified**: 2026-12-06 | **Last Amended**: 2026-12-06
+These principles change only through a pull request approved by the maintainer.
