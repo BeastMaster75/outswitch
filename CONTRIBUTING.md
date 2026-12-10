@@ -15,7 +15,8 @@ Security problems: do **not** open a public issue. Follow [SECURITY.md](SECURITY
 5. Run `scripts/gates.sh`. Fix what it reports; do not disable a check.
 6. Open a pull request using the template, with `Closes #n` for its issue. Say which on-device checks you ran and which you could not.
 
-Commit messages are imperative ("Reject stale timestamps"). Pull requests are squash-merged by the maintainer.
+Commit messages are imperative ("Reject stale timestamps"). Every pull request needs the `gates` check
+and the maintainer's approval; an automated Claude review also comments on it. Pull requests are squash-merged.
 
 ## Larger changes
 

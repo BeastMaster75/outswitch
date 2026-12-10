@@ -1,0 +1,43 @@
+name: Claude review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+  id-token: write
+
+jobs:
+  review:
+    # Advisory only: not a required check. Fork PRs get no secrets and are skipped by the action.
+    runs-on: ubuntu-24.04
+    if: github.event.pull_request.draft == false
+    env:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        with:
+          fetch-depth: 1
+      - uses: anthropics/claude-code-action@v1
+        if: env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+            The PR branch is checked out in the working directory.
+
+            Review this pull request against AGENTS.md, docs/principles.md and docs/rules.md.
+            Report only concrete defects, each with the input or sequence that leads to the wrong result:
+            correctness bugs, broken invariants, missing tests for security or 422 rules, check-then-act
+            races, state lost on reboot, unbounded caches, wall-clock use where a monotonic clock is required,
+            and docs/ not updated when behaviour changed. Skip style nits.
+            Never describe a security vulnerability in a public comment: say only that a private report is needed (SECURITY.md).
+
+            Use mcp__github_inline_comment__create_inline_comment (with confirmed: true) for findings on specific lines,
+            and one `gh pr comment` with a short summary (or "No findings"). Only post GitHub comments.
+          claude_args: |
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"

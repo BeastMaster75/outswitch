@@ -9,7 +9,12 @@ These rules bind every contributor and AI agent. Human contributors start with
 The project follows the usual GitHub open-source flow.
 
 - `main` is protected and always buildable. Every change reaches it through a pull request that passes
-  `scripts/gates.sh --all`, and only the maintainer merges.
+  `scripts/gates.sh --all` (the `gates` CI check) and is approved by the maintainer, the only code owner
+  (`.github/CODEOWNERS`). New commits dismiss the approval. Two rulesets enforce this: `protect-main`
+  (pull request, `gates`, linear history, no force-push or deletion; no bypass) and `maintainer-approval`
+  (code-owner approval; only the maintainer's own PRs bypass it, since GitHub forbids self-approval).
+- The `Claude review` workflow comments on every non-draft, non-fork pull request. It is advice for the
+  maintainer, not a required check.
 - Branches are short-lived and cut from `main`: `<type>/<short-name>`, where type is `feat`, `fix`, `docs`,
   `test`, `refactor` or `chore` (`fix/nonce-cache-expiry`).
 - Outside contributors work from a fork, with the same branch names.
