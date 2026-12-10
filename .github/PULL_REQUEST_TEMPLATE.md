@@ -1,6 +1,6 @@
 ## What and why
 
-<!-- One or two sentences. Link the spec (specs/NNN-name) if any. -->
+<!-- One or two sentences. -->
 
 Closes #
 
@@ -15,6 +15,6 @@ Closes #
 
 <!-- Commands run on a provisioned testOnly phone and what they showed, or "none needed" / "could not run". -->
 
-## Constitution principles touched
+## Principles touched (docs/principles.md)
 
 <!-- e.g. IV (reconciler), VI (auth). "None" is fine. -->
