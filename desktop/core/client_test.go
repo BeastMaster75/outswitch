@@ -3,6 +3,7 @@ package core
 import (
 	"crypto/ed25519"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
 )
@@ -240,5 +242,85 @@ func TestRequestsNeedAKey(t *testing.T) {
 	}
 	if _, err := svc.Apply("127.0.0.1", doc); !errors.Is(err, ErrNoKey) {
 		t.Errorf("Apply without a key returned %v, want ErrNoKey", err)
+	}
+	if _, err := svc.Diff("127.0.0.1", doc); !errors.Is(err, ErrNoKey) {
+		t.Errorf("Diff without a key returned %v, want ErrNoKey", err)
+	}
+}
+
+func TestDiffSendsExactCanonicalBodyAndConsumesVectors(t *testing.T) {
+	v := loadVectors(t)
+	if len(v.PolicyDiff) == 0 {
+		t.Fatal("policy_diff vectors missing from schemas/test-vectors.json")
+	}
+
+	pub := keyFromSeed(t, v.Ed25519.KeyA.SeedHex).Public().(ed25519.PublicKey)
+	for _, vec := range v.PolicyDiff {
+		t.Run(vec.Name, func(t *testing.T) {
+			canon, err := canonicalizeJSON(vec.Proposed)
+			if err != nil {
+				t.Fatalf("canonicalize proposed policy: %v", err)
+			}
+			respJSON, err := json.Marshal(vec.Response)
+			if err != nil {
+				t.Fatalf("marshal vector response: %v", err)
+			}
+
+			var gotPath, gotMethod, gotBody string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				reqBody, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Errorf("read request body: %v", err)
+				}
+				gotPath, gotMethod, gotBody = r.URL.Path, r.Method, string(reqBody)
+				ts := r.Header.Get("X-Outswitch-Timestamp")
+				nonce := r.Header.Get("X-Outswitch-Nonce")
+				sig, err := base64.StdEncoding.DecodeString(r.Header.Get("X-Outswitch-Signature"))
+				if err != nil {
+					t.Errorf("signature is not standard Base64: %v", err)
+				} else if msg := signedMessage(r.Method, r.URL.Path, ts, nonce, reqBody); !ed25519.Verify(pub, []byte(msg), sig) {
+					t.Errorf("signature does not verify over %q", msg)
+				}
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write(respJSON)
+			}))
+			defer srv.Close()
+
+			svc := serviceWithKeyA(t, serverPort(t, srv))
+			doc := PolicyDocument{CanonicalJSON: canon, PolicyHash: policyHash(canon)}
+			got, err := svc.Diff("127.0.0.1", doc)
+			if err != nil {
+				t.Fatalf("Diff: %v", err)
+			}
+			if gotMethod != http.MethodPost || gotPath != "/v1/policy/diff" {
+				t.Errorf("request was %s %s, want POST /v1/policy/diff", gotMethod, gotPath)
+			}
+			if gotBody != string(canon) {
+				t.Errorf("body differs from canonical JSON\n got: %s\nwant: %s", gotBody, canon)
+			}
+			if got.Classification != vec.Response.Classification {
+				t.Errorf("Classification = %q, want %q", got.Classification, vec.Response.Classification)
+			}
+			if !slices.Equal(got.WeakenedFields, vec.Response.WeakenedFields) {
+				t.Errorf("WeakenedFields = %v, want %v", got.WeakenedFields, vec.Response.WeakenedFields)
+			}
+		})
+	}
+}
+
+func TestDiff422ReturnsValidationError(t *testing.T) {
+	srv := newSignedServer(t, http.StatusUnprocessableEntity, `{"error":"out_of_range","field":"friction.typing_words"}`)
+	svc := serviceWithKeyA(t, serverPort(t, srv))
+	doc, err := svc.ParsePolicyTOML(exampleTOML)
+	if err != nil {
+		t.Fatalf("ParsePolicyTOML: %v", err)
+	}
+	_, err = svc.Diff("127.0.0.1", doc)
+	var ve *ValidationError
+	if !errors.As(err, &ve) {
+		t.Fatalf("Diff returned %v, want *ValidationError", err)
+	}
+	if ve.Code != "out_of_range" || ve.Field != "friction.typing_words" {
+		t.Errorf("ValidationError = %+v, want error=out_of_range field=friction.typing_words", *ve)
 	}
 }

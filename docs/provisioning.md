@@ -60,10 +60,13 @@ You can now sign back into your Google and Xiaomi accounts normally.
 2. From the desktop over LAN or Tailscale:
    ```bash
    outswitch status --host <PHONE_IP>
-   outswitch init && outswitch apply --host <PHONE_IP>
+   outswitch init
+   outswitch diff --host <PHONE_IP>     # dry-run (v0.2+): TIGHTEN_ONLY before first apply
+   outswitch apply --host <PHONE_IP>
+   outswitch diff --host <PHONE_IP>     # dry-run (v0.2+): NOOP on identical config, LOOSEN_REQUIRED + weakened_fields when loosening
    outswitch status --host <PHONE_IP>
    ```
-   Confirm `device_owner: true`, matching `policy_hash`, `private_dns` matching your config, and `hidden_count` matching the installed hidden packages.
+   Confirm `device_owner: true`, matching `policy_hash`, `private_dns` matching your config, and `hidden_count` matching the installed hidden packages. (`outswitch diff` never persists policy or changes device state.)
 3. Verify failure & lifecycle boundaries:
    - Unauthenticated `curl -i http://<PHONE_IP>:8443/v1/status` returns `401`.
    - `adb shell am broadcast -n com.outswitch/.dpm.PairReceiver --es pubkey "<BASE64_PUBKEY>"` returns `refused: a key is already paired`, and the UI paste field is locked.

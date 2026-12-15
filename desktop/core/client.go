@@ -54,11 +54,27 @@ type ApplyResult struct {
 	Matches    bool
 }
 
+// DiffResult reports the phone's dry-run classification of a proposed policy against the
+// active one (protocol.md §5.1). WeakenedFields lists sorted unique dotted paths.
+type DiffResult struct {
+	Classification string   `json:"classification"`
+	WeakenedFields []string `json:"weakened_fields"`
+}
+
 // Status fetches GET /v1/status from the phone at host.
 func (s *Service) Status(host string) (StatusResult, error) {
 	var result StatusResult
 	if err := s.doRequest(http.MethodGet, host, "/v1/status", nil, &result); err != nil {
 		return StatusResult{}, err
+	}
+	return result, nil
+}
+
+// Diff sends the canonical policy JSON as the exact POST /v1/policy/diff body.
+func (s *Service) Diff(host string, doc PolicyDocument) (DiffResult, error) {
+	var result DiffResult
+	if err := s.doRequest(http.MethodPost, host, "/v1/policy/diff", doc.CanonicalJSON, &result); err != nil {
+		return DiffResult{}, err
 	}
 	return result, nil
 }
