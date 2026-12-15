@@ -15,6 +15,9 @@ The project follows the usual GitHub open-source flow.
   (code-owner approval; only the maintainer's own PRs bypass it, since GitHub forbids self-approval).
 - The `Claude review` workflow comments on every non-draft, non-fork pull request. It is advice for the
   maintainer, not a required check.
+- CodeRabbit (configured in `.coderabbit.yaml`) also reviews pull requests. It is advice too, never a required
+  check, and it describes a vulnerability only when the pull request introduced it; one already on `main`
+  goes to a private report.
 - Branches are short-lived and cut from `main`: `<type>/<short-name>`, where type is `feat`, `fix`, `docs`,
   `test`, `refactor` or `chore` (`fix/nonce-cache-expiry`).
 - Outside contributors work from a fork, with the same branch names.
