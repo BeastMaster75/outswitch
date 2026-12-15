@@ -15,7 +15,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain (3 open: FR-004 QR pairing, FR-008 error body, FR-020 phone address)
+- [x] No [NEEDS CLARIFICATION] markers remain (FR-004, FR-008 and FR-020 resolved to match #20)
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic where possible (device checks name the observable surface)
@@ -33,5 +33,6 @@
 
 ## Notes
 
-- The 3 open markers are wire-contract or UX decisions for `/speckit-clarify`.
+- FR-004 (paste-only pairing), FR-008 (`422` body) and FR-020 (`--host` / `OUTSWITCH_HOST`) follow what #20
+  implements.
 - SC-004 corrects `docs/architecture.md` §3 ("worst-case exposure is one interval") to two intervals.

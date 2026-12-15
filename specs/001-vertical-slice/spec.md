@@ -1,6 +1,6 @@
 # Feature Specification: v0.1 Vertical Slice
 
-**Feature Branch**: `001-vertical-slice`
+**Feature Branch**: `docs/vertical-slice-spec`
 
 **Created**: 2026-12-06
 
@@ -168,8 +168,7 @@ app from Play and time how long it stays visible.
   routes while a key is paired. No network route may pair (constitution VI).
 - **FR-004**: `outswitch pair` MUST deliver the public key over ADB when exactly one device is attached, and
   otherwise show the key for in-app entry. It MUST report whether the phone accepted or refused the key.
-  [NEEDS CLARIFICATION: Is the in-app route paste-only in v0.1, or does it also scan a QR code shown by the
-  desktop (which adds a camera permission and a QR renderer on the desktop)?]
+  In v0.1 the in-app route is paste-only; QR scanning (camera permission, desktop QR renderer) is deferred.
 
 **Transport and authentication**
 
@@ -180,9 +179,9 @@ app from Play and time how long it stays visible.
   nonce seen in the last 2 minutes. Nonces MUST be cached so that a replay inside the window is always
   rejected, and the cache MUST NOT grow beyond the requests the window can hold.
 - **FR-007**: The phone MUST reject a request body larger than 64 KiB with `413`.
-- **FR-008**: Error answers (`401`, `413`, `422`, server errors) MUST use one documented body format that the
-  CLI can show to the owner. [NEEDS CLARIFICATION: error body format, which becomes part of the wire
-  contract in PROTO, e.g. `{"error": "<code>", "message": "...", "field": "<path>"}`.]
+- **FR-008**: A `422` answer MUST carry `{"error": "<code>", "field": "<path>"}` (PROTO §4), which the CLI
+  shows to the owner. `401`, `413` and server errors are identified by status code alone; their body is not
+  part of the wire contract.
 
 **Policy**
 
@@ -195,8 +194,9 @@ app from Play and time how long it stays visible.
 - **FR-012**: A valid policy MUST be persisted atomically (a crash leaves either the old or the new policy,
   never a mix) and then reconciled. The answer reports the new `policy_hash` and whether the reconcile
   completed.
-- **FR-013**: `/v1/status` MUST return every field listed in PROTO §4. Fields for later versions return fixed
-  values in v0.1: `accessibility_alive` false, `break_glass_active` false, no pending unlock.
+- **FR-013**: `/v1/status` MUST return the v0.1 fields listed in PROTO §4: `schema_version`, `device_owner`,
+  `policy_hash`, `private_dns` and `hidden_count`. Fields of later milestones (`exact_alarms_allowed`,
+  `break_glass_active`, pending unlock state, `accessibility_alive`) are omitted until their milestone.
 
 **Enforcement**
 
@@ -217,10 +217,9 @@ app from Play and time how long it stays visible.
 
 - **FR-019**: The CLI MUST provide `init`, `pair`, `status` and `apply`, and build with `CGO_ENABLED=0` for
   `linux/amd64` and `windows/amd64` (constitution VII).
-- **FR-020**: `outswitch init` MUST create the config directory and a starter `outswitch.toml`, and record
-  how to reach the phone. [NEEDS CLARIFICATION: how the phone address is set and stored: a `--phone
-  <host[:port]>` flag on `init` saved to a desktop settings file, a `[device]` table inside
-  `outswitch.toml`, or a flag on every command?]
+- **FR-020**: `outswitch init` MUST create the config directory and a starter `outswitch.toml`, and never
+  overwrite an existing one. The phone address is not stored: `status` and `apply` take `--host`, falling
+  back to the `OUTSWITCH_HOST` environment variable, and exit with a usage error when neither is set.
 - **FR-021**: `outswitch apply` MUST run the same value checks as the phone before sending, as a convenience
   for the owner; the phone's answer is authoritative.
 - **FR-022**: All desktop logic MUST live in the UI-free core (constitution VII); the CLI only parses
@@ -265,11 +264,11 @@ app from Play and time how long it stays visible.
   contents are visible to anyone on that network, which is accepted for v0.1.
 - One desktop key per phone. Using Linux and Windows means copying the same private key (PROTO §2).
 - `status` and `apply` are the only phone routes in v0.1; all other PROTO §4 routes answer `404`.
-- The 64 KiB body limit, the `com.outswitch` hidden-package rule and the error body format are new contract
-  decisions; they go into `docs/protocol.md` and `docs/architecture.md` in this spec's PR.
+- The 64 KiB body limit, the `com.outswitch` hidden-package rule and the `422` body format are new contract
+  decisions recorded in `docs/protocol.md` and `docs/architecture.md`.
 
-## Docs To Update (this spec's PR)
+## Docs To Update
 
-- `docs/protocol.md`: error body format, `413` limit, v0.1 fixed status fields.
+- `docs/protocol.md`: `422` body format, `413` limit, v0.1 status fields (done in #20).
 - `docs/architecture.md` §3: backstop worst case is two intervals (SC-004); `com.outswitch` cannot be hidden.
 - Remove `docs/HANDOFF_v0.1.md`; update its references in `README.md` and `docs/rules.md`.
