@@ -294,6 +294,8 @@ class PolicyReconcilerTest {
 
         val mutatorCalls = mutableListOf<String>()
 
+        override fun isDeviceOwnerApp(): Boolean = true
+
         override fun isUninstallBlocked(packageName: String): Boolean = packageName in uninstallBlocked
 
         override fun setUninstallBlocked(packageName: String, uninstallBlocked: Boolean) {

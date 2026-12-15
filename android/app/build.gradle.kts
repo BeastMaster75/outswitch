@@ -49,6 +49,10 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.tink.android)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.ktor.server.core)
+    implementation(libs.ktor.server.cio)
 
     testImplementation(libs.junit)
+    testImplementation(libs.ktor.server.test.host)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

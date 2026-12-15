@@ -17,6 +17,9 @@ class DevicePolicyGatewayImpl(
         adminComponent = ComponentName(context, AdminReceiver::class.java),
     )
 
+    override fun isDeviceOwnerApp(): Boolean =
+        dpm.isDeviceOwnerApp(adminComponent.packageName)
+
     override fun isUninstallBlocked(packageName: String): Boolean =
         dpm.isUninstallBlocked(adminComponent, packageName)
 

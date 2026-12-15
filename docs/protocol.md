@@ -11,14 +11,18 @@
 - **One key at a time:** every pairing route (ADB broadcast and UI paste/QR) refuses while a key is paired. The only exception is the break-glass claim window (§6), where the UI route may replace the key. In v0.1 (no break-glass yet), replacing a key means unprovisioning and clearing app data.
 - To control the same phone from both Linux and Windows, import the same Ed25519 private key (backed up in Bitwarden) on both machines.
 
-### Required Headers (Every Request)
-- `X-Outswitch-Timestamp`: Unix epoch seconds (UTC). Phone rejects `|now - timestamp| > 60s`.
-- `X-Outswitch-Nonce`: Random UUIDv4. Phone caches seen nonces for 2 minutes to block replays.
-- `X-Outswitch-Signature`: Standard Base64 Ed25519 signature over UTF-8 bytes:
+### Required Headers & Auth Order (Every Request)
+Every HTTP request passes the same fixed check order before any route handler runs:
+
+1. **Body size cap (`413`):** Streaming read capped at `64 KiB` (`65536` bytes). Requests exceeding `65536` bytes (by `Content-Length` or streamed bytes) are aborted immediately with `413 Payload Too Large`.
+2. **Timestamp skew (`401`):** `X-Outswitch-Timestamp` — Unix epoch seconds (UTC). Phone rejects missing, non-integer, or `|now - timestamp| > 60s`.
+3. **Ed25519 signature (`401`):** `X-Outswitch-Signature` — Standard Base64 Ed25519 signature over UTF-8 bytes (`X-Outswitch-Nonce` must also be present and single-line):
 
 ```text
 METHOD + "\n" + PATH + "\n" + TIMESTAMP + "\n" + NONCE + "\n" + LOWERCASE_HEX(SHA256(RAW_REQUEST_BODY))
 ```
+
+4. **Atomic nonce replay check (`401`):** `X-Outswitch-Nonce` — Random UUIDv4. Phone atomically checks and inserts the nonce into a 2-minute (`120s`) replay cache, evicting entries older than `120s` on insert. Nonces are inserted **only** after Ed25519 verification passes, so unauthenticated callers cannot fill the cache.
 
 ### Unlock Token Header (v0.2+, only where required)
 - `X-Outswitch-Unlock-Token`: the single-use `unlock_token` from `/v1/unlock/claim`, sent on a `/v1/policy/apply` whose diff is `LOOSEN_REQUIRED` and on every `/v1/app/update`.
@@ -31,10 +35,12 @@ The desktop CLI parses `outswitch.toml` and serializes it to canonical JSON (lex
 
 ## 4. REST API Surface
 
+All endpoints require the authenticated headers above and enforce the `64 KiB` (`65536`-byte) body cap (`413`) -> timestamp (`401`) -> signature (`401`) -> atomic nonce (`401`) pipeline.
+
 | Endpoint | Method | Version | Purpose |
 | :--- | :--- | :---: | :--- |
-| `/v1/status` | `GET` | v0.1 | Returns `schema_version`, `device_owner`, `policy_hash`, `private_dns`, `hidden_count`, `accessibility_alive`, `exact_alarms_allowed` (`AlarmManager.canScheduleExactAlarms()`, see `provisioning.md` step 4), `break_glass_active`, and pending unlock state. |
-| `/v1/policy/apply` | `POST` | v0.1 | Validates schema and runs every value check in §5.2 (friction bounds, Chrome values, DNS allowlist, restriction entries, schedule times), persists canonical JSON atomically, runs `PolicyReconciler.reconcile()`. The body is the canonical policy JSON; the phone re-canonicalizes it and computes `policy_hash` itself. In v0.2+, requires `X-Outswitch-Unlock-Token` (§2) if diff is `LOOSEN_REQUIRED`. |
+| `/v1/status` | `GET` | v0.1 | Returns actual live device state. **v0.1:** `schema_version`, `device_owner`, `policy_hash`, `private_dns`, `hidden_count` (counted via DPM across manifest-visible packages plus explicit current and previously hidden policy targets, including non-launchable apps). **v0.2+:** `exact_alarms_allowed` (`AlarmManager.canScheduleExactAlarms()`, see `provisioning.md` step 4), `break_glass_active`, pending unlock state. **v0.3+:** `accessibility_alive`. (Fields of later milestones are omitted until their milestone.) |
+| `/v1/policy/apply` | `POST` | v0.1 | Validates schema and every value check in §5.2 (friction bounds, Chrome values, DNS allowlist, restriction entries, schedule times). Failures return `422` with `{"error": "<code>", "field": "<path>"}` without persisting or reconciling. Valid policies are canonicalized, persisted atomically (`0600`) before `PolicyReconciler.reconcile()` runs (serialized with status/reconcile), and return `200` with `{"policy_hash": "<hex>"}` computed by the phone. In v0.2+, requires `X-Outswitch-Unlock-Token` (§2) if diff is `LOOSEN_REQUIRED`. |
 | `/v1/policy/diff` | `POST` | v0.2 | Dry-run diff classifying proposed config as `NOOP`, `TIGHTEN_ONLY`, or `LOOSEN_REQUIRED` with weakened fields listed. |
 | `/v1/unlock/request` | `POST` | v0.2 | Issues a typing challenge bound to a `target_kind` (`policy` or `app_update`) and `target_hash` (`policy_hash`, or `LOWERCASE_HEX(SHA256(apk_bytes))`). |
 | `/v1/unlock/verify` | `POST` | v0.2 | Verifies exact typed text + elapsed time; starts monotonic cooldown. |

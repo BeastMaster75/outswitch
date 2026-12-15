@@ -10,6 +10,8 @@ data class ChromeRestrictions(
 )
 
 interface DevicePolicyGateway {
+    fun isDeviceOwnerApp(): Boolean
+
     fun isUninstallBlocked(packageName: String): Boolean
     fun setUninstallBlocked(packageName: String, uninstallBlocked: Boolean)
 

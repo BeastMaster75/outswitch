@@ -1,0 +1,129 @@
+package com.outswitch.sync
+
+import com.outswitch.crypto.CanonicalJson
+import com.outswitch.dpm.PairedKeyStore
+import com.outswitch.policy.DevicePolicyGateway
+import com.outswitch.policy.InstalledPackagesProvider
+import com.outswitch.policy.Policy
+import com.outswitch.policy.PolicyParseResult
+import com.outswitch.policy.PolicyReconciler
+import com.outswitch.policy.PolicyValidator
+import java.time.Instant
+
+sealed interface ApplyOutcome {
+    data class Applied(val policyHash: String) : ApplyOutcome
+    data class Invalid(val error: String, val field: String) : ApplyOutcome
+}
+
+data class StatusSnapshot(
+    val schemaVersion: Int,
+    val deviceOwner: Boolean,
+    val policyHash: String,
+    val privateDns: String,
+    val hiddenCount: Int,
+)
+
+/**
+ * Serializes policy validation/persistence, reconciliation, and status snapshots so
+ * concurrent HTTP requests or background triggers cannot observe or apply out-of-order state.
+ */
+class PolicyCoordinator(
+    private val policyStore: PolicyStore,
+    private val pairedKeyStore: PairedKeyStore,
+    private val gateway: DevicePolicyGateway,
+    private val installedPackagesProvider: InstalledPackagesProvider,
+    private val reconciler: PolicyReconciler = PolicyReconciler(gateway),
+    private val nowClock: () -> Instant = { Instant.now() },
+) {
+    private val lock = Any()
+
+    fun applyPolicy(rawJson: String): ApplyOutcome {
+        val parsed = PolicyValidator.parseAndValidate(rawJson)
+        if (parsed !is PolicyParseResult.Valid) {
+            val invalid = parsed as PolicyParseResult.Invalid
+            return ApplyOutcome.Invalid(invalid.error, invalid.field)
+        }
+        val canonicalJson = CanonicalJson.canonicalize(rawJson)
+
+        synchronized(lock) {
+            val previousPolicy = policyStore.load()?.policy
+            val previousTracked = policyStore.loadTrackedHiddenTargets()
+            val explicitTargets = buildExplicitTargets(parsed.policy, previousPolicy, previousTracked)
+            policyStore.saveTrackedHiddenTargets(explicitTargets)
+
+            val policyHash = policyStore.saveCanonical(canonicalJson)
+            reconcileLocked(parsed.policy, explicitTargets)
+            persistCurrentlyHiddenTargets(explicitTargets)
+            return ApplyOutcome.Applied(policyHash)
+        }
+    }
+
+    fun reconcileCurrent() {
+        synchronized(lock) {
+            if (!gateway.isDeviceOwnerApp()) return
+            val stored = policyStore.load()
+            val tracked = policyStore.loadTrackedHiddenTargets()
+            val explicitTargets = buildExplicitTargets(stored?.policy, null, tracked)
+            reconcileLocked(stored?.policy, explicitTargets)
+            persistCurrentlyHiddenTargets(explicitTargets)
+        }
+    }
+
+    fun readStatus(): StatusSnapshot {
+        synchronized(lock) {
+            val stored = policyStore.load()
+            val isDeviceOwner = gateway.isDeviceOwnerApp()
+            val privateDns = if (isDeviceOwner) gateway.getGlobalPrivateDnsHost().orEmpty() else ""
+            val hiddenCount = if (isDeviceOwner) {
+                val visible = installedPackagesProvider.getInstalledPackages()
+                val explicitTargets = buildExplicitTargets(
+                    current = stored?.policy,
+                    previous = null,
+                    tracked = policyStore.loadTrackedHiddenTargets(),
+                )
+                (visible + explicitTargets).count { gateway.isApplicationHidden(it) }
+            } else {
+                0
+            }
+            return StatusSnapshot(
+                schemaVersion = stored?.policy?.meta?.schemaVersion ?: DEFAULT_SCHEMA_VERSION,
+                deviceOwner = isDeviceOwner,
+                policyHash = stored?.policyHash.orEmpty(),
+                privateDns = privateDns,
+                hiddenCount = hiddenCount,
+            )
+        }
+    }
+
+    private fun reconcileLocked(activePolicy: Policy?, explicitTargets: Set<String>) {
+        val visible = installedPackagesProvider.getInstalledPackages()
+        val effectivePackages = visible + explicitTargets
+        reconciler.reconcile(
+            activePolicy = activePolicy,
+            now = nowClock(),
+            isAccessibilityAlive = false,
+            installedPackages = effectivePackages,
+            paired = pairedKeyStore.isPaired(),
+        )
+    }
+
+    private fun persistCurrentlyHiddenTargets(candidates: Set<String>) {
+        if (!gateway.isDeviceOwnerApp()) return
+        val stillHidden = candidates.filterTo(mutableSetOf()) { gateway.isApplicationHidden(it) }
+        policyStore.saveTrackedHiddenTargets(stillHidden)
+    }
+
+    private fun buildExplicitTargets(
+        current: Policy?,
+        previous: Policy?,
+        tracked: Set<String>,
+    ): Set<String> = buildSet {
+        current?.baseline?.hiddenPackages?.let(::addAll)
+        previous?.baseline?.hiddenPackages?.let(::addAll)
+        addAll(tracked)
+    }
+
+    private companion object {
+        const val DEFAULT_SCHEMA_VERSION = 1
+    }
+}
