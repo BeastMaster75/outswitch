@@ -55,6 +55,20 @@
       "policy_hash": "ea5c24477a1055134944bf2100d529dc34aabf39216348074e98894b5bc8287d"
     },
     {
+      "name": "line_separators_and_controls",
+      "input": {
+        "ls": "a b",
+        "ps": "a b",
+        "bs": "a\bb",
+        "ff": "a\fb",
+        "cr": "a\rb",
+        "soh": "a\u0001b",
+        "del": "ab"
+      },
+      "canonical_json": "{\"bs\":\"a\\bb\",\"cr\":\"a\\rb\",\"del\":\"ab\",\"ff\":\"a\\fb\",\"ls\":\"a b\",\"ps\":\"a b\",\"soh\":\"a\\u0001b\"}",
+      "policy_hash": "a770bc746b3d8825efd21c25f9036f170f2b44706b8de527c73c8217d06a8979"
+    },
+    {
       "name": "example_config",
       "input": {
         "meta": {

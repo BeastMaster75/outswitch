@@ -36,8 +36,8 @@ One rule governs the entire design: **the phone is the sole source of truth, and
 No event handler ever calls `setPackagesSuspended` or `setApplicationHidden` imperatively. Every trigger invokes one pure function, and `reconcile()` is the only code allowed to call `DevicePolicyManager` mutators. The single exception is break-glass `clearDeviceOwnerApp()` (`protocol.md` §6), which ends enforcement rather than applying a policy. (Self-update uses `PackageInstaller`, not `DevicePolicyManager`.)
 
 ```text
-reconcile(activePolicy, now, isAccessibilityAlive, installedPackages)
-  -> compute desired (hiddenPackages, suspendedPackages, userRestrictions = RESTRICTION_FLOOR ∪ policy.user_restrictions, chromeBundle, privateDnsHost)
+reconcile(activePolicy, now, isAccessibilityAlive, installedPackages, paired)
+  -> self-defense always; if paired, compute desired (hiddenPackages, suspendedPackages, userRestrictions = RESTRICTION_FLOOR ∪ policy.user_restrictions, chromeBundle, privateDnsHost)
   -> diff against current DPM state & apply
 ```
 

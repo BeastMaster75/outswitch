@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">outswitch</string>
+    <string name="pairing_status_paired">Key paired</string>
+    <string name="pairing_status_unpaired">No key paired</string>
+</resources>

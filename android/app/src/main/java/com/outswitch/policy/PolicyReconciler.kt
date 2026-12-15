@@ -1,0 +1,112 @@
+package com.outswitch.policy
+
+import android.os.UserManager
+import com.outswitch.crypto.CanonicalJson
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import java.time.Instant
+
+class PolicyReconciler(private val gateway: DevicePolicyGateway) {
+    fun reconcile(
+        activePolicy: Policy?,
+        now: Instant,
+        isAccessibilityAlive: Boolean,
+        installedPackages: Set<String>,
+        paired: Boolean,
+    ) {
+        // Schedules and accessibility liveness arrive in v0.2/v0.3; parameters kept to stabilize signature.
+        @Suppress("UNUSED_VARIABLE")
+        val unusedNow = now
+        @Suppress("UNUSED_VARIABLE")
+        val unusedAccessibility = isAccessibilityAlive
+
+        reconcileSelfDefense()
+        if (!paired) return
+
+        reconcileUserRestrictions(activePolicy)
+        if (activePolicy == null) return
+
+        reconcilePrivateDns(activePolicy.baseline.privateDnsHost)
+        reconcileHiddenPackages(activePolicy.baseline.hiddenPackages, installedPackages)
+        reconcileChromeRestrictions(activePolicy.baseline.chrome)
+    }
+
+    private fun reconcileSelfDefense() {
+        for (pkg in SELF_DEFENSE_PACKAGES) {
+            if (!gateway.isUninstallBlocked(pkg)) {
+                gateway.setUninstallBlocked(pkg, true)
+            }
+        }
+        val currentDisabled = gateway.getUserControlDisabledPackages()
+        if (currentDisabled.toSet() != SELF_DEFENSE_PACKAGE_SET) {
+            gateway.setUserControlDisabledPackages(SELF_DEFENSE_PACKAGES)
+        }
+        if (!gateway.getAutoTimeEnabled()) {
+            gateway.setAutoTimeEnabled(true)
+        }
+        if (!gateway.getAutoTimeZoneEnabled()) {
+            gateway.setAutoTimeZoneEnabled(true)
+        }
+    }
+
+    private fun reconcileUserRestrictions(activePolicy: Policy?) {
+        val extras = activePolicy?.baseline?.userRestrictions?.toSet() ?: emptySet()
+        val desired = (RestrictionFloor.RESTRICTION_FLOOR + extras) - UserManager.DISALLOW_CONFIG_VPN
+        val current = gateway.getUserRestrictions()
+
+        for (restriction in desired) {
+            if (restriction !in current) {
+                gateway.addUserRestriction(restriction)
+            }
+        }
+        for (restriction in current) {
+            if (restriction !in desired && restriction !in RestrictionFloor.RESTRICTION_FLOOR) {
+                gateway.clearUserRestriction(restriction)
+            }
+        }
+    }
+
+    private fun reconcilePrivateDns(privateDnsHost: String) {
+        require(privateDnsHost in PolicyValidator.ALLOWED_PRIVATE_DNS_HOSTS) {
+            "Private DNS host is not in allowlist: $privateDnsHost"
+        }
+        if (gateway.getGlobalPrivateDnsHost() != privateDnsHost) {
+            gateway.setGlobalPrivateDnsModeSpecifiedHost(privateDnsHost)
+        }
+    }
+
+    private fun reconcileHiddenPackages(hiddenPackages: List<String>, installedPackages: Set<String>) {
+        val desiredHidden = hiddenPackages.toSet() - OUTSWITCH_PACKAGE
+        for (pkg in installedPackages) {
+            val shouldHide = pkg in desiredHidden
+            if (gateway.isApplicationHidden(pkg) != shouldHide) {
+                gateway.setApplicationHidden(pkg, shouldHide)
+            }
+        }
+    }
+
+    private fun reconcileChromeRestrictions(chrome: ChromeConfig) {
+        val desired = ChromeRestrictions(
+            forceGoogleSafeSearch = chrome.forceGoogleSafeSearch,
+            forceYouTubeRestrict = chrome.forceYouTubeRestrict,
+            incognitoModeAvailability = chrome.incognitoModeAvailability,
+            dnsOverHttpsMode = chrome.dnsOverHttpsMode,
+            urlBlocklistJson = encodeJsonStringArray(chrome.urlBlocklist),
+            urlAllowlistJson = encodeJsonStringArray(chrome.urlAllowlist),
+        )
+        if (gateway.getApplicationRestrictions(CHROME_PACKAGE) != desired) {
+            gateway.setApplicationRestrictions(CHROME_PACKAGE, desired)
+        }
+    }
+
+    private fun encodeJsonStringArray(values: List<String>): String =
+        CanonicalJson.canonicalize(JsonArray(values.map(::JsonPrimitive)))
+
+    companion object {
+        const val OUTSWITCH_PACKAGE = "com.outswitch"
+        const val CHROME_PACKAGE = "com.android.chrome"
+
+        private val SELF_DEFENSE_PACKAGES = listOf(OUTSWITCH_PACKAGE, CHROME_PACKAGE)
+        private val SELF_DEFENSE_PACKAGE_SET = SELF_DEFENSE_PACKAGES.toSet()
+    }
+}
