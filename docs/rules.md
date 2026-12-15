@@ -15,9 +15,11 @@ The project follows the usual GitHub open-source flow.
   (code-owner approval; only the maintainer's own PRs bypass it, since GitHub forbids self-approval).
 - The `Claude review` workflow comments on every non-draft, non-fork pull request. It is advice for the
   maintainer, not a required check.
-- CodeRabbit (configured in `.coderabbit.yaml`) also reviews pull requests. It is advice too, never a required
-  check, and it describes a vulnerability only when the pull request introduced it; one already on `main`
-  goes to a private report.
+- CodeRabbit (configured in `.coderabbit.yaml`) also reviews pull requests once its GitHub App is installed.
+  It is advice too, never a required check. While the repository has fewer than 10 stars it reviews only when
+  a comment asks `@coderabbitai review`.
+- Reviewers, human or automated, may describe a security bug that the pull request under review introduces.
+  A vulnerability in code already on `main` or released goes to a private report ([SECURITY.md](../SECURITY.md)).
 - Branches are short-lived and cut from `main`: `<type>/<short-name>`, where type is `feat`, `fix`, `docs`,
   `test`, `refactor` or `chore` (`fix/nonce-cache-expiry`).
 - Outside contributors work from a fork, with the same branch names.
@@ -39,7 +41,7 @@ All work is tracked in GitHub issues on this repository. There is no other track
 - Large changes (enforcement, the wire protocol or the policy schema) start with a design proposal in the
   issue (problem, approach, impact on `docs/` and the protocol, and required on-device checks) approved by
   the maintainer before code.
-- A pull request names its issue with `Closes #n`. Security findings never go in an issue
+- A pull request names its issue with `Closes #n`. Vulnerabilities in code on `main` or released never go in an issue
   ([SECURITY.md](../SECURITY.md)).
 
 ## Invariants
