@@ -26,9 +26,10 @@ logdir="$(mktemp -d)"
 trap 'rm -rf "$logdir"' EXIT
 
 # run <name> <command...>: runs in the foreground, keeps the log, prints it on failure.
+# Each check runs in a subshell so a check that changes directory cannot hide the next area.
 run() {
   local name="$1"; shift
-  if "$@" >"$logdir/$name.log" 2>&1; then
+  if ( "$@" ) >"$logdir/$name.log" 2>&1; then
     record "$name" PASS ""
   else
     record "$name" FAIL "see output above"

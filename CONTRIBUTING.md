@@ -16,7 +16,8 @@ Security problems: do **not** open a public issue. Follow [SECURITY.md](SECURITY
 6. Open a pull request using the template, with `Closes #n` for its issue. Say which on-device checks you ran and which you could not.
 
 Commit messages are imperative ("Reject stale timestamps"). Every pull request needs the `gates` check
-and the maintainer's approval; an automated Claude review also comments on it. Pull requests are squash-merged.
+and the maintainer's approval. An automated Claude review comments on it, and CodeRabbit reviews it when asked
+with `@coderabbitai review` (automatically once the repository has 10 stars). Pull requests are squash-merged.
 
 ## Larger changes
 
