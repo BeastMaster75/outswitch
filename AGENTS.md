@@ -8,7 +8,6 @@ These rules apply to every AI agent working in this repository. More detail is i
 - Never commit secrets: no Ed25519 private key, keystore, signing config or `.env`. Test keys come only from `schemas/test-vectors.json`.
 - Never put a security finding in a public issue, PR or commit message. Report it privately ([SECURITY.md](SECURITY.md)).
 - Never weaken an invariant from [docs/principles.md](docs/principles.md) or [docs/rules.md](docs/rules.md) to make something work. If one blocks you, stop and report it.
-- Never add AI attribution or co-author lines to commits. A commit message describes the change only.
 
 ## How to work
 

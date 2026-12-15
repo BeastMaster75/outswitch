@@ -20,8 +20,8 @@ The project follows the usual GitHub open-source flow.
 - Outside contributors work from a fork, with the same branch names.
 - Pull requests are squash-merged. GitHub deletes the head branch on merge.
 - Commit messages are imperative and describe the change ("Reject stale timestamps"). A Conventional
-  Commits prefix is optional. No AI attribution. Each commit or PR names the principles in
-  `docs/principles.md` it touches when it touches any.
+  Commits prefix is optional. AI attribution (`Co-Authored-By`, "Generated with") is welcome. Each commit
+  or PR names the principles in `docs/principles.md` it touches when it touches any.
 - Rebase on `main` instead of merging `main` into a branch. Never force-push someone else's branch.
 
 ## Issues
@@ -55,7 +55,6 @@ new invariant gets a check, it is added here too.
 | `desktop/core` has no stdin, stdout, stderr, `os.Exit` or `log.Fatal` | check-rules `core-io` |
 | No private keys or keystores in the tree | check-rules `secrets` + gitleaks when installed |
 | `schemas/test-vectors.json` matches `tools/testvectors/regen.py` | gates `vectors` |
-| No AI attribution in commit messages | commit-msg hook |
 
 ## Writing a Change
 
