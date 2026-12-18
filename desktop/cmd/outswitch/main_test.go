@@ -2,10 +2,20 @@ package main
 
 import (
 	"bytes"
+	"crypto/ed25519"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/BeastMaster75/outswitch/desktop/core"
 )
 
 func runCLI(t *testing.T, args ...string) (int, string, string) {
@@ -26,6 +36,7 @@ func TestUsageErrors(t *testing.T) {
 		{"unexpected-arg", []string{"status", "--host", "h", "extra"}},
 		{"missing-host", []string{"status"}},
 		{"missing-host-apply", []string{"apply"}},
+		{"missing-host-diff", []string{"diff"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Setenv("OUTSWITCH_HOST", "")
@@ -115,5 +126,117 @@ func TestApplyMissingConfigIsARuntimeError(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "read") {
 		t.Errorf("apply error %q does not mention the read failure", stderr)
+	}
+}
+
+func TestDiffUsesHostFromEnv(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "outswitch.toml")
+	if code, _, stderr := runCLI(t, "init", "--config", cfg); code != 0 {
+		t.Fatalf("init = %d (stderr: %s)", code, stderr)
+	}
+	t.Setenv("OUTSWITCH_HOST", "127.0.0.1")
+	code, _, stderr := runCLI(t, "diff", "--config", cfg)
+	if code != 1 {
+		t.Errorf("diff with an unreachable host = %d, want 1 (stderr: %s)", code, stderr)
+	}
+}
+
+func TestDiffBadAndMissingConfigAreRuntimeErrors(t *testing.T) {
+	badPath := filepath.Join(t.TempDir(), "broken.toml")
+	if err := os.WriteFile(badPath, []byte("[meta\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr := runCLI(t, "diff", "--host", "phone", "--config", badPath)
+	if code != 1 {
+		t.Errorf("diff with broken TOML = %d, want 1", code)
+	}
+	if !strings.Contains(stderr, "parse outswitch.toml") {
+		t.Errorf("diff error %q does not mention the TOML parse failure", stderr)
+	}
+
+	code, _, stderr = runCLI(t, "diff", "--host", "phone", "--config",
+		filepath.Join(t.TempDir(), "absent.toml"))
+	if code != 1 {
+		t.Errorf("diff with a missing config = %d, want 1", code)
+	}
+	if !strings.Contains(stderr, "read") {
+		t.Errorf("diff error %q does not mention the read failure", stderr)
+	}
+}
+
+func TestCmdDiffPrintsClassificationAndWeakenedFields(t *testing.T) {
+	rawVec, err := os.ReadFile(filepath.Join("..", "..", "..", "schemas", "test-vectors.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tv struct {
+		Ed25519 struct {
+			KeyA struct {
+				SeedHex string `json:"seed_hex"`
+			} `json:"key_a"`
+		} `json:"ed25519"`
+	}
+	if err := json.Unmarshal(rawVec, &tv); err != nil {
+		t.Fatal(err)
+	}
+	seed, err := hex.DecodeString(tv.Ed25519.KeyA.SeedHex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(keyDir, "ed25519.key"), ed25519.NewKeyFromSeed(seed), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfgPath := filepath.Join(t.TempDir(), "outswitch.toml")
+	if err := core.New(core.Options{}).InitConfig(cfgPath); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, c := range []struct {
+		name    string
+		body    string
+		wantOut []string
+	}{
+		{
+			name:    "noop",
+			body:    `{"classification":"NOOP","weakened_fields":[]}`,
+			wantOut: []string{"classification: NOOP", "weakened_fields: none"},
+		},
+		{
+			name:    "loosen",
+			body:    `{"classification":"LOOSEN_REQUIRED","weakened_fields":["baseline.hidden_packages","schedules"]}`,
+			wantOut: []string{"classification: LOOSEN_REQUIRED", "baseline.hidden_packages", "schedules"},
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPost || r.URL.Path != "/v1/policy/diff" {
+					t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+				}
+				w.WriteHeader(http.StatusOK)
+				fmt.Fprint(w, c.body)
+			}))
+			defer srv.Close()
+
+			u, err := url.Parse(srv.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			port, err := strconv.Atoi(u.Port())
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc := core.New(core.Options{KeyDir: keyDir, Port: port})
+			var stdout, stderr bytes.Buffer
+			if err := cmdDiff(svc, []string{"--host", "127.0.0.1", "--config", cfgPath}, &stdout, &stderr); err != nil {
+				t.Fatalf("cmdDiff: %v (stderr: %s)", err, stderr.String())
+			}
+			out := stdout.String()
+			for _, want := range c.wantOut {
+				if !strings.Contains(out, want) {
+					t.Errorf("stdout %q missing %q", out, want)
+				}
+			}
+		})
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/BeastMaster75/outswitch/desktop/core"
 )
@@ -19,6 +20,8 @@ commands:
   pair   [--print]             create the Ed25519 keypair (if missing) and pair over ADB;
                                --print prints the Base64 public key for manual paste
   status --host HOST           print the phone's status (GET /v1/status)
+  diff   --host HOST [--config PATH]
+                               classify the policy change on the phone (POST /v1/policy/diff)
   apply  --host HOST [--config PATH]
                                send the policy to the phone (POST /v1/policy/apply)
 
@@ -46,6 +49,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdPair(svc, args[1:], stdout, stderr)
 	case "status":
 		err = cmdStatus(svc, args[1:], stdout, stderr)
+	case "diff":
+		err = cmdDiff(svc, args[1:], stdout, stderr)
 	case "apply":
 		err = cmdApply(svc, args[1:], stdout, stderr)
 	case "help", "-h", "--help":
@@ -161,22 +166,48 @@ func cmdStatus(svc *core.Service, args []string, stdout, stderr io.Writer) error
 	return nil
 }
 
-func cmdApply(svc *core.Service, args []string, stdout, stderr io.Writer) error {
-	fs := flag.NewFlagSet("apply", flag.ContinueOnError)
+func parseHostAndPolicy(svc *core.Service, name string, args []string, stderr io.Writer) (string, core.PolicyDocument, error) {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	host := fs.String("host", "", "phone address (or the OUTSWITCH_HOST environment variable)")
 	config := fs.String("config", "", "path of the outswitch.toml to send (default: the user config dir)")
 	if err := parseFlags(fs, args, stderr); err != nil {
-		return err
+		return "", core.PolicyDocument{}, err
 	}
 	addr, err := resolveHost(*host)
 	if err != nil {
-		return err
+		return "", core.PolicyDocument{}, err
 	}
 	path, err := configPath(svc, *config)
 	if err != nil {
-		return err
+		return "", core.PolicyDocument{}, err
 	}
 	doc, err := svc.ParsePolicyFile(path)
+	if err != nil {
+		return "", core.PolicyDocument{}, err
+	}
+	return addr, doc, nil
+}
+
+func cmdDiff(svc *core.Service, args []string, stdout, stderr io.Writer) error {
+	addr, doc, err := parseHostAndPolicy(svc, "diff", args, stderr)
+	if err != nil {
+		return err
+	}
+	result, err := svc.Diff(addr, doc)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "classification: %s\n", result.Classification)
+	if len(result.WeakenedFields) == 0 {
+		fmt.Fprintln(stdout, "weakened_fields: none")
+	} else {
+		fmt.Fprintf(stdout, "weakened_fields: %s\n", strings.Join(result.WeakenedFields, ", "))
+	}
+	return nil
+}
+
+func cmdApply(svc *core.Service, args []string, stdout, stderr io.Writer) error {
+	addr, doc, err := parseHostAndPolicy(svc, "apply", args, stderr)
 	if err != nil {
 		return err
 	}

@@ -41,7 +41,7 @@ All endpoints require the authenticated headers above and enforce the `64 KiB` (
 | :--- | :--- | :---: | :--- |
 | `/v1/status` | `GET` | v0.1 | Returns actual live device state. **v0.1:** `schema_version`, `device_owner`, `policy_hash`, `private_dns`, `hidden_count` (counted via DPM across manifest-visible packages plus explicit current and previously hidden policy targets, including non-launchable apps), `accessibility_alive` (`true` iff the Accessibility service is enabled and its latest heartbeat passes the `architecture.md` §3 liveness rule). **v0.2+:** `exact_alarms_allowed` (`AlarmManager.canScheduleExactAlarms()`, see `provisioning.md` step 4), `break_glass_active`, pending unlock state. (Fields of later milestones are omitted until their milestone.) |
 | `/v1/policy/apply` | `POST` | v0.1 | Validates schema and every value check in §5.2 (friction bounds, Chrome values, DNS allowlist, restriction entries, schedule times). Failures return `422` with `{"error": "<code>", "field": "<path>"}` without persisting or reconciling. Valid policies are canonicalized, persisted atomically (`0600`) before `PolicyReconciler.reconcile()` runs (serialized with status/reconcile), and return `200` with `{"policy_hash": "<hex>"}` computed by the phone. In v0.2+, requires `X-Outswitch-Unlock-Token` (§2) if diff is `LOOSEN_REQUIRED`. |
-| `/v1/policy/diff` | `POST` | v0.2 | Dry-run diff classifying proposed config as `NOOP`, `TIGHTEN_ONLY`, or `LOOSEN_REQUIRED` with weakened fields listed. |
+| `/v1/policy/diff` | `POST` | v0.2 | Dry-run diff using the same `64 KiB` body cap (`413`), auth pipeline (`401`), and §5.2 schema/value validation (`422`) as `/v1/policy/apply`, with no persistence and no reconciliation (no `X-Outswitch-Unlock-Token` required). Compares the proposed canonical policy against the active stored policy and returns `200` with `{"classification": "<NOOP\|TIGHTEN_ONLY\|LOOSEN_REQUIRED>", "weakened_fields": [...]}` (`weakened_fields` is a sorted, unique list of dotted paths, empty for `NOOP` and `TIGHTEN_ONLY`). Pinned by `policy_diff` in `schemas/test-vectors.json`. |
 | `/v1/unlock/request` | `POST` | v0.2 | Issues a typing challenge bound to a `target_kind` (`policy` or `app_update`) and `target_hash` (`policy_hash`, or `LOWERCASE_HEX(SHA256(apk_bytes))`). |
 | `/v1/unlock/verify` | `POST` | v0.2 | Verifies exact typed text + elapsed time; starts monotonic cooldown. |
 | `/v1/unlock/claim` | `POST` | v0.2 | Claims single-use `unlock_token` bound to `target_kind` + `target_hash` during the claim window. |
@@ -51,7 +51,9 @@ All endpoints require the authenticated headers above and enforce the `64 KiB` (
 
 ### 5.1 Classification
 
-A change is `TIGHTEN_ONLY` only if the new policy is **at least as strict as the old one in every dimension**. Anything else (including a mix of tightening and loosening) is `LOOSEN_REQUIRED`. A change to any field without a direction defined below is also `LOOSEN_REQUIRED`.
+- **`NOOP`:** returned **only** when the proposed canonical JSON is identical to the active canonical JSON (`weakened_fields: []`).
+- **`TIGHTEN_ONLY`:** returned when no active policy exists yet (first apply), or when the canonical JSON differs and the new policy is **at least as strict as the old one in every dimension** — including neutral changes such as switching between the two allowlisted Family DoT hosts (`weakened_fields: []`).
+- **`LOOSEN_REQUIRED`:** returned whenever any dimension weakens (including a mix of tightening and loosening), or when any field without a defined direction below changes. `weakened_fields` lists the sorted, unique dotted paths of weakened baseline/friction/meta fields (e.g. `baseline.hidden_packages`, `baseline.chrome.force_youtube_restrict`, `friction.claim_window_minutes`), or `"schedules"` for any effective scheduled loss in the 10,080-minute evaluation.
 
 - **Sets:** adding to `hidden_packages`, `user_restrictions`, `accessibility_modules`, `url_blocklist` is tighter; removing from `allowed_browsers`, `allowed_vpns`, `url_allowlist` is tighter. The reverse of each is looser.
 - **`[baseline.chrome]` values:**
@@ -81,7 +83,7 @@ A change is `TIGHTEN_ONLY` only if the new policy is **at least as strict as the
 
   The change is tighter only if, at every slot, no package's level goes down and the URL and restriction sets are supersets of the old ones (with `url_allowlist` a subset, per the set rule above). This treats shifting a window (09–17 → 10–18) and moving a package from `hidden_packages` into a schedule as `LOOSEN`, while moving a package from a schedule into `hidden_packages`, or a URL from `extra_url_blocklist` into `url_blocklist`, is correctly `TIGHTEN_ONLY`.
 - **Schedule windows:** `start` is `"HH:MM"` (`00:00`–`23:59`) and `end` is `"HH:MM"` (`00:00`–`24:00`) in the phone's local time zone; a window covers `[start, end)`, so a full day is `00:00`–`24:00`. If `end < start` the window runs past midnight into the next day, and `days` names the day it starts on. `start == end` is rejected with `422`.
-- **DNS:** switching between the two allowlisted family hosts is neutral; any other host is rejected.
+- **DNS:** switching between the two allowlisted family hosts is neutral (classified `TIGHTEN_ONLY` with `weakened_fields: []` when canonical JSON differs and nothing else weakens); any other host is rejected.
 - **App updates** are always `LOOSEN_REQUIRED`.
 
 ### 5.2 Friction Bounds

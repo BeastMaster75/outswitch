@@ -13,17 +13,28 @@ object PolicyValidator {
         "family-filter-dns.cleanbrowsing.org",
     )
 
-    private val VALID_DAYS: Set<String> = setOf(
-        "mon",
-        "tue",
-        "wed",
-        "thu",
-        "fri",
-        "sat",
-        "sun",
+    private val DAY_INDEX: Map<String, Int> = mapOf(
+        "mon" to 0,
+        "tue" to 1,
+        "wed" to 2,
+        "thu" to 3,
+        "fri" to 4,
+        "sat" to 5,
+        "sun" to 6,
     )
 
     private val TIME_REGEX = Regex("""^([0-9]{2}):([0-9]{2})$""")
+
+    internal fun dayIndex(day: String): Int? = DAY_INDEX[day]
+
+    internal fun parseScheduleMinutes(value: String, allow2400: Boolean): Int? {
+        val match = TIME_REGEX.matchEntire(value) ?: return null
+        val hour = match.groupValues[1].toInt()
+        val minute = match.groupValues[2].toInt()
+        if (allow2400 && hour == 24 && minute == 0) return 24 * 60
+        if (hour !in 0..23 || minute !in 0..59) return null
+        return hour * 60 + minute
+    }
 
     fun parseAndValidate(rawJson: String): PolicyParseResult {
         val parsed = Policy.parse(rawJson)
@@ -87,14 +98,14 @@ object PolicyValidator {
 
     private fun validateSchedule(schedule: ScheduleConfig, prefix: String): ValidationResult.Invalid? {
         schedule.days.forEachIndexed { idx, day ->
-            if (day !in VALID_DAYS) {
+            if (dayIndex(day) == null) {
                 return ValidationResult.Invalid("invalid_value", "$prefix.days[$idx]")
             }
         }
-        if (!isValidScheduleTime(schedule.start, allow2400 = false)) {
+        if (parseScheduleMinutes(schedule.start, allow2400 = false) == null) {
             return ValidationResult.Invalid("invalid_time_format", "$prefix.start")
         }
-        if (!isValidScheduleTime(schedule.end, allow2400 = true)) {
+        if (parseScheduleMinutes(schedule.end, allow2400 = true) == null) {
             return ValidationResult.Invalid("invalid_time_format", "$prefix.end")
         }
         if (schedule.start == schedule.end) {
@@ -120,11 +131,4 @@ object PolicyValidator {
         return null
     }
 
-    private fun isValidScheduleTime(value: String, allow2400: Boolean): Boolean {
-        val match = TIME_REGEX.matchEntire(value) ?: return false
-        val hour = match.groupValues[1].toInt()
-        val minute = match.groupValues[2].toInt()
-        if (allow2400 && hour == 24 && minute == 0) return true
-        return hour in 0..23 && minute in 0..59
-    }
 }
