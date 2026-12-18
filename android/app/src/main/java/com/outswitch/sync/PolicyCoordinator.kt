@@ -21,6 +21,7 @@ data class StatusSnapshot(
     val policyHash: String,
     val privateDns: String,
     val hiddenCount: Int,
+    val accessibilityAlive: Boolean,
 )
 
 /**
@@ -32,6 +33,7 @@ class PolicyCoordinator(
     private val pairedKeyStore: PairedKeyStore,
     private val gateway: DevicePolicyGateway,
     private val installedPackagesProvider: InstalledPackagesProvider,
+    private val accessibilityLiveness: () -> Boolean,
     private val reconciler: PolicyReconciler = PolicyReconciler(gateway),
     private val nowClock: () -> Instant = { Instant.now() },
 ) {
@@ -91,6 +93,7 @@ class PolicyCoordinator(
                 policyHash = stored?.policyHash.orEmpty(),
                 privateDns = privateDns,
                 hiddenCount = hiddenCount,
+                accessibilityAlive = accessibilityLiveness(),
             )
         }
     }
@@ -101,7 +104,7 @@ class PolicyCoordinator(
         reconciler.reconcile(
             activePolicy = activePolicy,
             now = nowClock(),
-            isAccessibilityAlive = false,
+            isAccessibilityAlive = accessibilityLiveness(),
             installedPackages = effectivePackages,
             paired = pairedKeyStore.isPaired(),
         )

@@ -1,6 +1,8 @@
 package com.outswitch.sync
 
 import android.content.Context
+import com.outswitch.accessibility.AndroidAccessibilityLivenessProbe
+import com.outswitch.accessibility.FileHeartbeatStore
 import com.outswitch.dpm.PairedKeyStore
 import com.outswitch.policy.AndroidInstalledPackagesProvider
 import com.outswitch.policy.DevicePolicyGatewayImpl
@@ -33,6 +35,10 @@ object AppRuntime {
                 pairedKeyStore = PairedKeyStore.forFilesDir(appContext.filesDir),
                 gateway = DevicePolicyGatewayImpl(appContext),
                 installedPackagesProvider = AndroidInstalledPackagesProvider(appContext.packageManager),
+                accessibilityLiveness = AndroidAccessibilityLivenessProbe(
+                    appContext,
+                    FileHeartbeatStore.forFilesDir(appContext.filesDir),
+                ),
             )
             coordinator = created
             return created

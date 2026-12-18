@@ -3,6 +3,7 @@ package com.outswitch.policy
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.UserManager
 import com.outswitch.dpm.AdminReceiver
@@ -79,6 +80,16 @@ class DevicePolicyGatewayImpl(
 
     override fun setApplicationHidden(packageName: String, hidden: Boolean): Boolean =
         dpm.setApplicationHidden(adminComponent, packageName, hidden)
+
+    override fun isPackageSuspended(packageName: String): Boolean =
+        try {
+            dpm.isPackageSuspended(adminComponent, packageName)
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        }
+
+    override fun setPackagesSuspended(packageNames: List<String>, suspended: Boolean): List<String> =
+        dpm.setPackagesSuspended(adminComponent, packageNames.toTypedArray(), suspended).toList()
 
     override fun getApplicationRestrictions(packageName: String): ChromeRestrictions? {
         val bundle = dpm.getApplicationRestrictions(adminComponent, packageName)
