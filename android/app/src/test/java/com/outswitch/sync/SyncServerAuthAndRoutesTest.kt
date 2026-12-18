@@ -3,6 +3,7 @@ package com.outswitch.sync
 import com.outswitch.crypto.TestVectors
 import com.outswitch.dpm.PairedKeyStore
 import com.outswitch.policy.InstalledPackagesProvider
+import com.outswitch.policy.PolicyReconciler
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -84,6 +85,7 @@ class SyncServerAuthAndRoutesTest {
             pairedKeyStore = keyStore,
             gateway = gateway,
             installedPackagesProvider = InstalledPackagesProvider { installed },
+            reconciler = PolicyReconciler(gateway, FakeQuarantineDetector()),
             nowClock = { Instant.ofEpochSecond(epochClock.get()) },
         )
     }
@@ -813,6 +815,7 @@ class SyncServerAuthAndRoutesTest {
             pairedKeyStore = harness.keyStore,
             gateway = harness.gateway,
             installedPackagesProvider = InstalledPackagesProvider { pmVisible },
+            reconciler = PolicyReconciler(harness.gateway, FakeQuarantineDetector()),
         )
         assertEquals(1, restartedCoordinator.readStatus().hiddenCount)
 
@@ -858,6 +861,7 @@ class SyncServerAuthAndRoutesTest {
             pairedKeyStore = harness.keyStore,
             gateway = harness.gateway,
             installedPackagesProvider = InstalledPackagesProvider { pmVisible },
+            reconciler = PolicyReconciler(harness.gateway, FakeQuarantineDetector()),
         )
         restartedCoordinator.reconcileCurrent()
         assertFalse(harness.gateway.isApplicationHidden("com.nonlaunchable.app"))

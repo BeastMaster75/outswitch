@@ -6,6 +6,7 @@ import com.outswitch.crypto.RequestSignature
 import com.outswitch.crypto.TestVectors
 import com.outswitch.policy.ChromeRestrictions
 import com.outswitch.policy.DevicePolicyGateway
+import com.outswitch.policy.QuarantineDetector
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -159,4 +160,13 @@ internal class RecordingDevicePolicyGateway(
         mutatorCalls += "setApplicationRestrictions:$packageName"
         appRestrictions[packageName] = restrictions
     }
+}
+
+internal class FakeQuarantineDetector(
+    private val browsers: Set<String> = emptySet(),
+    private val vpns: Set<String> = emptySet(),
+) : QuarantineDetector {
+    override fun browsers(): Set<String> = browsers
+
+    override fun vpns(): Set<String> = vpns
 }
