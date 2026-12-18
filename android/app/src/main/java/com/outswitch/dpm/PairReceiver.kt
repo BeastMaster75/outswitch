@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Process
+import com.outswitch.reconcile.ReconcileScheduler
 import com.outswitch.sync.AppRuntime
 
 class PairReceiver : BroadcastReceiver() {
@@ -29,7 +30,13 @@ class PairReceiver : BroadcastReceiver() {
         val result = PairedKeyStore.forFilesDir(context.filesDir).pairBase64(pubkeyB64)
         when (result) {
             PairResult.Accepted -> {
-                AppRuntime.policyCoordinator(context.applicationContext).reconcileCurrent()
+                val appContext = context.applicationContext
+                try {
+                    AppRuntime.policyCoordinator(appContext).reconcileCurrent()
+                } catch (_: Exception) {
+                    // Key is already persisted; keep receiver alive so the periodic backstop schedules and retries.
+                }
+                ReconcileScheduler.ensurePeriodicScheduled(appContext)
                 deliverResult(Activity.RESULT_OK, "accepted")
             }
             is PairResult.Refused -> deliverResult(Activity.RESULT_FIRST_USER, "refused: ${result.reason.message}")

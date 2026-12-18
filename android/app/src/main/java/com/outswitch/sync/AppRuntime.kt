@@ -1,6 +1,7 @@
 package com.outswitch.sync
 
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import com.outswitch.dpm.PairedKeyStore
 import com.outswitch.policy.AndroidInstalledPackagesProvider
 import com.outswitch.policy.DevicePolicyGatewayImpl
@@ -11,9 +12,10 @@ import io.ktor.server.engine.embeddedServer
 import java.time.Instant
 
 /**
- * Process-wide runtime dependencies shared by MainActivity, SyncService, and PairReceiver so
- * policy apply/reconcile calls serialize on one coordinator, nonce replay protection persists
- * across SyncService stop/start restarts, and UI reflects live service state.
+ * Process-wide runtime dependencies shared by MainActivity, SyncService, PairReceiver,
+ * BootReceiver, and ReconcileWorker so policy apply/reconcile/status calls serialize on one
+ * coordinator, nonce replay protection persists across SyncService stop/start restarts, and UI
+ * reflects live service state.
  */
 object AppRuntime {
     val syncStateHolder = SyncServiceStateHolder()
@@ -36,6 +38,13 @@ object AppRuntime {
             )
             coordinator = created
             return created
+        }
+    }
+
+    @VisibleForTesting
+    internal fun setCoordinatorForTests(testCoordinator: PolicyCoordinator?) {
+        synchronized(lock) {
+            coordinator = testCoordinator
         }
     }
 
