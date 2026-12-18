@@ -32,7 +32,7 @@ class PolicyCoordinator(
     private val pairedKeyStore: PairedKeyStore,
     private val gateway: DevicePolicyGateway,
     private val installedPackagesProvider: InstalledPackagesProvider,
-    private val reconciler: PolicyReconciler = PolicyReconciler(gateway),
+    private val reconciler: PolicyReconciler,
     private val nowClock: () -> Instant = { Instant.now() },
 ) {
     private val lock = Any()
