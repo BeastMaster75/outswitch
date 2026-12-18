@@ -6,6 +6,7 @@ import com.outswitch.crypto.RequestSignature
 import com.outswitch.crypto.TestVectors
 import com.outswitch.policy.ChromeRestrictions
 import com.outswitch.policy.DevicePolicyGateway
+import com.outswitch.policy.QuarantineDetector
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -80,6 +81,7 @@ internal class RecordingDevicePolicyGateway(
     private val restrictions = mutableSetOf<String>()
     var dnsHostState: String? = null
     val hiddenPackageSet = mutableSetOf<String>()
+    val suspendedPackageSet = mutableSetOf<String>()
     private val appRestrictions = mutableMapOf<String, ChromeRestrictions>()
     val mutatorCalls = mutableListOf<String>()
 
@@ -152,6 +154,24 @@ internal class RecordingDevicePolicyGateway(
         return true
     }
 
+    override fun isPackageSuspended(packageName: String): Boolean = packageName in suspendedPackageSet
+
+    override fun setPackagesSuspended(packageNames: List<String>, suspended: Boolean): List<String> {
+        val failed = mutableListOf<String>()
+        for (pkg in packageNames) {
+            onAnyMutator?.invoke()
+            mutatorCalls += "setPackagesSuspended:$pkg:$suspended"
+            if (dpmInstalledPackages != null && pkg !in dpmInstalledPackages) {
+                failed += pkg
+            } else if (suspended) {
+                suspendedPackageSet += pkg
+            } else {
+                suspendedPackageSet -= pkg
+            }
+        }
+        return failed
+    }
+
     override fun getApplicationRestrictions(packageName: String): ChromeRestrictions? = appRestrictions[packageName]
 
     override fun setApplicationRestrictions(packageName: String, restrictions: ChromeRestrictions) {
@@ -159,4 +179,13 @@ internal class RecordingDevicePolicyGateway(
         mutatorCalls += "setApplicationRestrictions:$packageName"
         appRestrictions[packageName] = restrictions
     }
+}
+
+internal class FakeQuarantineDetector(
+    private val browsers: Set<String> = emptySet(),
+    private val vpns: Set<String> = emptySet(),
+) : QuarantineDetector {
+    override fun browsers(): Set<String> = browsers
+
+    override fun vpns(): Set<String> = vpns
 }

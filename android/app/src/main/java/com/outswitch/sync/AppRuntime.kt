@@ -1,9 +1,13 @@
 package com.outswitch.sync
 
 import android.content.Context
+import com.outswitch.accessibility.AndroidAccessibilityLivenessProbe
+import com.outswitch.accessibility.FileHeartbeatStore
 import com.outswitch.dpm.PairedKeyStore
 import com.outswitch.policy.AndroidInstalledPackagesProvider
+import com.outswitch.policy.AndroidQuarantineDetector
 import com.outswitch.policy.DevicePolicyGatewayImpl
+import com.outswitch.policy.PolicyReconciler
 import io.ktor.server.cio.CIO
 import io.ktor.server.cio.CIOApplicationEngine
 import io.ktor.server.engine.EmbeddedServer
@@ -28,11 +32,20 @@ object AppRuntime {
         synchronized(lock) {
             coordinator?.let { return it }
             val appContext = context.applicationContext
+            val gateway = DevicePolicyGatewayImpl(appContext)
             val created = PolicyCoordinator(
                 policyStore = PolicyStore.forFilesDir(appContext.filesDir),
                 pairedKeyStore = PairedKeyStore.forFilesDir(appContext.filesDir),
-                gateway = DevicePolicyGatewayImpl(appContext),
+                gateway = gateway,
                 installedPackagesProvider = AndroidInstalledPackagesProvider(appContext.packageManager),
+                accessibilityLiveness = AndroidAccessibilityLivenessProbe(
+                    appContext,
+                    FileHeartbeatStore.forFilesDir(appContext.filesDir),
+                ),
+                reconciler = PolicyReconciler(
+                    gateway = gateway,
+                    quarantineDetector = AndroidQuarantineDetector(appContext.packageManager),
+                ),
             )
             coordinator = created
             return created
