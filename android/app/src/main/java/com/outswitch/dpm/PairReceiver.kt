@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Process
+import com.outswitch.sync.AppRuntime
 
 class PairReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -27,7 +28,10 @@ class PairReceiver : BroadcastReceiver() {
         val pubkeyB64 = intent.getStringExtra(EXTRA_PUBKEY)
         val result = PairedKeyStore.forFilesDir(context.filesDir).pairBase64(pubkeyB64)
         when (result) {
-            PairResult.Accepted -> deliverResult(Activity.RESULT_OK, "accepted")
+            PairResult.Accepted -> {
+                AppRuntime.policyCoordinator(context.applicationContext).reconcileCurrent()
+                deliverResult(Activity.RESULT_OK, "accepted")
+            }
             is PairResult.Refused -> deliverResult(Activity.RESULT_FIRST_USER, "refused: ${result.reason.message}")
         }
     }
