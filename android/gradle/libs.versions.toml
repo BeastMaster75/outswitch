@@ -4,6 +4,9 @@ kotlin = "2.2.21"
 coreKtx = "1.18.0"
 activityCompose = "1.13.0"
 composeBom = "2026.06.01"
+work = "2.11.2"
+robolectric = "4.18.1"
+androidxTestCoreKtx = "1.7.0"
 tinkAndroid = "1.24.0"
 # kotlinx-serialization-json runs identically on Android and pure JVM unit tests
 # (unlike org.json, which is stubbed out in Android JVM tests) and gives an AST
@@ -20,6 +23,10 @@ androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", versi
 androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
 androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "work" }
+androidx-work-testing = { group = "androidx.work", name = "work-testing", version.ref = "work" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+androidx-test-core-ktx = { group = "androidx.test", name = "core-ktx", version.ref = "androidxTestCoreKtx" }
 tink-android = { group = "com.google.crypto.tink", name = "tink-android", version.ref = "tinkAndroid" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
 ktor-server-core = { group = "io.ktor", name = "ktor-server-core", version.ref = "ktor" }
