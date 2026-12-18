@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit review settings. Its review is advice for the maintainer, never a required check (docs/rules.md).
+language: en-US
+tone_instructions: Be brief and technical. Report concrete defects with the input or sequence that triggers them. No praise, no style nits.
+
+reviews:
+  profile: chill
+  fail_commit_status: false
+  high_level_summary: false
+  poem: false
+  in_progress_fortune: false
+  sequence_diagrams: false
+  changed_files_summary: false
+  estimate_code_review_effort: false
+  suggested_labels: false
+  suggested_reviewers: false
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: false
+  path_instructions:
+    - path: "**"
+      instructions: |
+        Review against AGENTS.md, docs/principles.md and docs/rules.md. Report correctness bugs, broken
+        invariants, missing tests for security or 422 rules, check-then-act races, state lost on reboot,
+        unbounded caches, wall-clock time where a monotonic clock is required, and docs/ not updated when
+        behaviour changed.
+        Security findings: a defect introduced by this pull request may be described plainly, since it has
+        not shipped. A vulnerability in code that is already on main must not be described in a comment:
+        say only that a private report is needed, as SECURITY.md explains.
+
+chat:
+  art: false
