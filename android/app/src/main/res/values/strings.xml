@@ -14,4 +14,5 @@
     <string name="sync_notification_title">outswitch sync active</string>
     <string name="sync_notification_text">Listening on port %1$d (auto-stops after 10 min idle)</string>
     <string name="sync_stop_action">Stop</string>
+    <string name="accessibility_service_description">Blocks Instagram Reels and YouTube Shorts when enabled in your active outswitch policy.</string>
 </resources>

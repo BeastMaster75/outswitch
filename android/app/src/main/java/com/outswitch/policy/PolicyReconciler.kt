@@ -1,12 +1,16 @@
 package com.outswitch.policy
 
 import android.os.UserManager
+import com.outswitch.accessibility.AccessibilityModules
 import com.outswitch.crypto.CanonicalJson
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.Instant
 
-class PolicyReconciler(private val gateway: DevicePolicyGateway) {
+class PolicyReconciler(
+    private val gateway: DevicePolicyGateway,
+    private val quarantineDetector: QuarantineDetector,
+) {
     fun reconcile(
         activePolicy: Policy?,
         now: Instant,
@@ -14,11 +18,9 @@ class PolicyReconciler(private val gateway: DevicePolicyGateway) {
         installedPackages: Set<String>,
         paired: Boolean,
     ) {
-        // Schedules and accessibility liveness arrive in v0.2/v0.3; parameters kept to stabilize signature.
+        // Schedules arrive in v0.2; parameter kept to stabilize signature.
         @Suppress("UNUSED_VARIABLE")
         val unusedNow = now
-        @Suppress("UNUSED_VARIABLE")
-        val unusedAccessibility = isAccessibilityAlive
 
         reconcileSelfDefense()
         if (!paired) return
@@ -27,7 +29,17 @@ class PolicyReconciler(private val gateway: DevicePolicyGateway) {
         if (activePolicy == null) return
 
         reconcilePrivateDns(activePolicy.baseline.privateDnsHost)
-        reconcileHiddenPackages(activePolicy.baseline.hiddenPackages, installedPackages)
+        reconcileHiddenPackages(
+            hiddenPackages = activePolicy.baseline.hiddenPackages,
+            allowedBrowsers = activePolicy.baseline.allowedBrowsers,
+            allowedVpns = activePolicy.baseline.allowedVpns,
+            installedPackages = installedPackages,
+        )
+        reconcileAccessibilityPenalty(
+            accessibilityModules = activePolicy.baseline.accessibilityModules,
+            isAccessibilityAlive = isAccessibilityAlive,
+            installedPackages = installedPackages,
+        )
         reconcileChromeRestrictions(activePolicy.baseline.chrome)
     }
 
@@ -75,12 +87,42 @@ class PolicyReconciler(private val gateway: DevicePolicyGateway) {
         }
     }
 
-    private fun reconcileHiddenPackages(hiddenPackages: List<String>, installedPackages: Set<String>) {
-        val desiredHidden = hiddenPackages.toSet() - OUTSWITCH_PACKAGE
-        for (pkg in installedPackages) {
+    private fun reconcileHiddenPackages(
+        hiddenPackages: List<String>,
+        allowedBrowsers: List<String>,
+        allowedVpns: List<String>,
+        installedPackages: Set<String>,
+    ) {
+        val browsers = quarantineDetector.browsers()
+        val vpns = quarantineDetector.vpns()
+        val allowedBrowserSet = allowedBrowsers.toSet()
+        val allowedVpnSet = allowedVpns.toSet()
+        // A package that is both a browser and a VPN is hidden unless it is allowlisted as both (§4).
+        val quarantined = (browsers + vpns).filterTo(mutableSetOf()) { pkg ->
+            (pkg in browsers && pkg !in allowedBrowserSet) || (pkg in vpns && pkg !in allowedVpnSet)
+        }
+        // The allowlists only exempt from quarantine: hidden_packages always wins (§4).
+        val desiredHidden = (hiddenPackages.toSet() + quarantined) - OUTSWITCH_PACKAGE
+        for (pkg in installedPackages + browsers + vpns) {
             val shouldHide = pkg in desiredHidden
             if (gateway.isApplicationHidden(pkg) != shouldHide) {
                 gateway.setApplicationHidden(pkg, shouldHide)
+            }
+        }
+    }
+
+    private fun reconcileAccessibilityPenalty(
+        accessibilityModules: List<String>,
+        isAccessibilityAlive: Boolean,
+        installedPackages: Set<String>,
+    ) {
+        val guarded = AccessibilityModules.packagesFor(accessibilityModules)
+        val desiredSuspended = if (isAccessibilityAlive) emptySet() else guarded
+        for (pkg in AccessibilityModules.PACKAGE_BY_MODULE.values.toSet()) {
+            if (pkg == OUTSWITCH_PACKAGE || pkg !in installedPackages) continue
+            val shouldSuspend = pkg in desiredSuspended
+            if (gateway.isPackageSuspended(pkg) != shouldSuspend) {
+                gateway.setPackagesSuspended(listOf(pkg), shouldSuspend)
             }
         }
     }
