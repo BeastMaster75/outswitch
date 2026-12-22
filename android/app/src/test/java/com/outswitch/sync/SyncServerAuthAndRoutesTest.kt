@@ -1,8 +1,10 @@
 package com.outswitch.sync
 
+import android.os.UserManager
 import com.outswitch.crypto.TestVectors
 import com.outswitch.dpm.PairedKeyStore
 import com.outswitch.policy.InstalledPackagesProvider
+import com.outswitch.policy.RestrictionFloor
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -969,5 +971,30 @@ class SyncServerAuthAndRoutesTest {
 
         assertEquals("family.adguard-dns.com", harness.gateway.getGlobalPrivateDnsHost())
         assertTrue(harness.gateway.isApplicationHidden("org.mozilla.firefox"))
+    }
+
+    @Test
+    fun `reconcileCurrent keeps enforced state when the stored policy cannot be read`() {
+        val harness = TestHarness(root = tempFolder.root)
+        assertTrue(harness.coordinator.applyPolicy(SyncTestFixtures.exampleConfigJson()) is ApplyOutcome.Applied)
+        val extra = UserManager.DISALLOW_CONFIG_WIFI
+        harness.gateway.addUserRestriction(extra)
+        val floorEntry = RestrictionFloor.RESTRICTION_FLOOR.first()
+        harness.gateway.clearUserRestriction(floorEntry)
+
+        for (contents in listOf("{", "", """{"meta":{"schema_version":99}}""")) {
+            File(tempFolder.root, PolicyStore.POLICY_FILE_NAME).writeText(contents)
+            harness.coordinator.reconcileCurrent()
+
+            assertTrue(extra in harness.gateway.getUserRestrictions())
+            assertTrue(floorEntry in harness.gateway.getUserRestrictions())
+            assertEquals("family.adguard-dns.com", harness.gateway.getGlobalPrivateDnsHost())
+            assertTrue(harness.gateway.isApplicationHidden("org.mozilla.firefox"))
+            assertEquals("", harness.coordinator.readStatus().policyHash)
+        }
+
+        // A readable policy takes over again, including clearing what it does not list.
+        assertTrue(harness.coordinator.applyPolicy(SyncTestFixtures.exampleConfigJson()) is ApplyOutcome.Applied)
+        assertFalse(extra in harness.gateway.getUserRestrictions())
     }
 }
