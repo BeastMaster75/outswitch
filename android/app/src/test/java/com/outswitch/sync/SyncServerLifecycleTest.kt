@@ -1,5 +1,7 @@
 package com.outswitch.sync
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -18,6 +20,7 @@ class SyncServerLifecycleTest {
 
     private fun lifecycle() = SyncServerLifecycle<String>(
         mutex = mutex,
+        dispatcher = Dispatchers.IO,
         stopServer = { events += "stop:$it" },
         onStopped = {},
     )
@@ -37,7 +40,7 @@ class SyncServerLifecycleTest {
         }
         assertTrue(creating.await(5, TimeUnit.SECONDS))
 
-        val close = lifecycle.close(Dispatchers.IO)
+        val close = lifecycle.close()
         start.cancel()
         finishCreate.countDown()
         start.join()
@@ -49,7 +52,7 @@ class SyncServerLifecycleTest {
     @Test
     fun `start after destruction begins is refused`() = runBlocking {
         val lifecycle = lifecycle()
-        lifecycle.close(Dispatchers.IO).join()
+        lifecycle.close().join()
 
         lifecycle.start { "late".also { events += "start:$it" } }
 
@@ -62,11 +65,30 @@ class SyncServerLifecycleTest {
         val new = lifecycle()
         old.start { "old".also { events += "start:$it" } }
 
-        val close = old.close(Dispatchers.IO)
+        val close = old.close()
         async(Dispatchers.IO) { new.start { "new".also { events += "start:$it" } } }.await()
         close.join()
 
         assertEquals(listOf("start:old", "stop:old", "start:new"), events.toList())
+    }
+
+    @Test
+    fun `stop then start issued back to back run in that order`() = runBlocking {
+        repeat(200) {
+            events.clear()
+            val lifecycle = lifecycle()
+            lifecycle.start { "a" }
+            val scope = CoroutineScope(Dispatchers.IO)
+
+            val stop = scope.launch(start = CoroutineStart.UNDISPATCHED) { lifecycle.stop() }
+            val start = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                lifecycle.start { "b".also { events += "start:$it" } }
+            }
+            stop.join()
+            start.join()
+
+            assertEquals(listOf("stop:a", "start:b"), events.toList())
+        }
     }
 
     @Test

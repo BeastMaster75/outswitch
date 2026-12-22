@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
  */
 class SyncServerLifecycle<S : Any>(
     private val mutex: Mutex,
+    private val dispatcher: CoroutineDispatcher,
     private val stopServer: (S) -> Unit,
     private val onStopped: () -> Unit,
 ) {
@@ -24,27 +25,26 @@ class SyncServerLifecycle<S : Any>(
     private var closed = false
 
     /** Runs [create], or [onAlreadyRunning] when a server is up. Does nothing once [close] was called. */
-    suspend fun start(onAlreadyRunning: (S) -> Unit = {}, create: () -> S?) {
-        mutex.withLock {
-            if (closed) return
+    suspend fun start(onAlreadyRunning: (S) -> Unit = {}, create: () -> S?) = inOrder {
+        if (!closed) {
             val current = server
             if (current != null) onAlreadyRunning(current) else server = create()
         }
     }
 
-    suspend fun stop() {
-        mutex.withLock { stopLocked() }
+    suspend fun stop() = inOrder { stopLocked() }
+
+    /** Stops the server for good, without blocking. Survives cancellation of the service's own scope. */
+    fun close(): Job {
+        closed = true
+        return CoroutineScope(dispatcher).launch(start = CoroutineStart.UNDISPATCHED) { stop() }
     }
 
-    /** Stops the server for good. Takes its place in the lock queue before returning, without blocking. */
-    fun close(dispatcher: CoroutineDispatcher): Job {
-        closed = true
-        return CoroutineScope(dispatcher).launch(start = CoroutineStart.UNDISPATCHED) {
-            mutex.withLock {
-                withContext(dispatcher) { stopLocked() }
-            }
-        }
-    }
+    /**
+     * Queues for the lock on the caller's thread and moves to [dispatcher] only once it is held, so
+     * callers that launch with [CoroutineStart.UNDISPATCHED] run in exactly the order they called.
+     */
+    private suspend fun inOrder(block: () -> Unit) = mutex.withLock { withContext(dispatcher) { block() } }
 
     private fun stopLocked() {
         val current = server ?: return

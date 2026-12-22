@@ -17,6 +17,7 @@ import com.outswitch.dpm.PairedKeyStore
 import io.ktor.server.cio.CIOApplicationEngine
 import io.ktor.server.engine.EmbeddedServer
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -27,6 +28,7 @@ class SyncService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lifecycle = SyncServerLifecycle<RunningServer>(
         mutex = lifecycleMutex,
+        dispatcher = Dispatchers.IO,
         stopServer = { running ->
             running.watchdog.stop()
             runCatching { running.server.stop(150, 500) }
@@ -58,12 +60,12 @@ class SyncService : Service() {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
         )
 
-        serviceScope.launch { startServer(startId) }
+        serviceScope.launch(start = CoroutineStart.UNDISPATCHED) { startServer(startId) }
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
-        lifecycle.close(Dispatchers.IO)
+        lifecycle.close()
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -98,7 +100,7 @@ class SyncService : Service() {
 
     /** Stops the server, and the service too unless a newer start arrived after [startId]. */
     private fun stopServerAndService(startId: Int) {
-        serviceScope.launch {
+        serviceScope.launch(start = CoroutineStart.UNDISPATCHED) {
             lifecycle.stop()
             stopSelfResult(startId)
         }
