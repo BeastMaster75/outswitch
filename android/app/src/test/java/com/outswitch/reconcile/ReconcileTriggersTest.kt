@@ -1,6 +1,7 @@
 package com.outswitch.reconcile
 
 import android.Manifest
+import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -365,6 +366,27 @@ class ReconcileTriggersTest {
             ListenableWorker.Result.failure(),
             TestWorkerBuilder.from(context, ReconcileWorker::class.java, workerExecutor).build().doWork(),
         )
+    }
+
+    @Test
+    fun `worker retries when Android reports the Private DNS host unreachable, after applying the rest`() {
+        keyStore.pairBase64(SyncTestFixtures.keyAPubB64())
+        policyStore.saveCanonical(SyncTestFixtures.exampleConfigJson())
+        gateway.dnsResult = DevicePolicyManager.PRIVATE_DNS_SET_ERROR_HOST_NOT_SERVING
+        fun attempt(count: Int) = TestWorkerBuilder.from(context, ReconcileWorker::class.java, workerExecutor)
+            .setRunAttemptCount(count)
+            .build()
+            .doWork()
+
+        assertEquals(ListenableWorker.Result.retry(), attempt(0))
+        assertNull(gateway.getGlobalPrivateDnsHost())
+        assertTrue(gateway.isApplicationHidden("org.mozilla.firefox"))
+        assertNotNull(gateway.getApplicationRestrictions("com.android.chrome"))
+        assertEquals(ListenableWorker.Result.failure(), attempt(3))
+
+        gateway.dnsResult = DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR
+        assertEquals(ListenableWorker.Result.success(), attempt(1))
+        assertEquals("family.adguard-dns.com", gateway.getGlobalPrivateDnsHost())
     }
 
     @Test

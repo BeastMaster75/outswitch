@@ -12,17 +12,23 @@ class ReconcileWorker(
 ) : Worker(appContext, params) {
     override fun doWork(): Result =
         try {
-            AppRuntime.policyCoordinator(applicationContext).reconcileCurrent()
-            Result.success()
+            if (AppRuntime.policyCoordinator(applicationContext).reconcileCurrent()) {
+                Result.success()
+            } else {
+                Log.w("ReconcileWorker", "Private DNS could not be set")
+                retryOrFail()
+            }
         } catch (e: IllegalArgumentException) {
             // Retrying cannot help; the periodic work stays scheduled for the next interval.
             Log.e("ReconcileWorker", "Reconcile failed", e)
             Result.failure()
         } catch (e: Exception) {
             Log.w("ReconcileWorker", "Reconcile failed", e)
-            // Backoff doubles up to 5 hours, so give up early and wait for the next 15-minute run.
-            if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.failure()
+            retryOrFail()
         }
+
+    // Backoff doubles up to 5 hours, so give up early and wait for the next 15-minute run.
+    private fun retryOrFail(): Result = if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.failure()
 
     private companion object {
         const val MAX_RETRIES = 3

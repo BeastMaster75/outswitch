@@ -1,5 +1,6 @@
 package com.outswitch.policy
 
+import android.app.admin.DevicePolicyManager
 import android.os.UserManager
 import com.outswitch.accessibility.AccessibilityModules
 import com.outswitch.crypto.CanonicalJson
@@ -8,24 +9,25 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.time.Instant
 
 class PolicyReconciler(private val gateway: DevicePolicyGateway) {
+    /** Returns `false` when Android could not set Private DNS (e.g. host unreachable); everything else is applied. */
     fun reconcile(
         activePolicy: Policy?,
         now: Instant,
         isAccessibilityAlive: Boolean,
         installedPackages: Set<String>,
         paired: Boolean,
-    ) {
+    ): Boolean {
         // Schedules arrive in v0.2; parameter kept to stabilize signature.
         @Suppress("UNUSED_VARIABLE")
         val unusedNow = now
 
         reconcileSelfDefense()
-        if (!paired) return
+        if (!paired) return true
 
         reconcileUserRestrictions(activePolicy)
-        if (activePolicy == null) return
+        if (activePolicy == null) return true
 
-        reconcilePrivateDns(activePolicy.baseline.privateDnsHost)
+        val dnsApplied = reconcilePrivateDns(activePolicy.baseline.privateDnsHost)
         reconcileHiddenPackages(activePolicy.baseline.hiddenPackages, installedPackages)
         reconcileAccessibilityPenalty(
             accessibilityModules = activePolicy.baseline.accessibilityModules,
@@ -33,6 +35,7 @@ class PolicyReconciler(private val gateway: DevicePolicyGateway) {
             installedPackages = installedPackages,
         )
         reconcileChromeRestrictions(activePolicy.baseline.chrome)
+        return dnsApplied
     }
 
     private fun reconcileSelfDefense() {
@@ -72,13 +75,13 @@ class PolicyReconciler(private val gateway: DevicePolicyGateway) {
         }
     }
 
-    private fun reconcilePrivateDns(privateDnsHost: String) {
+    private fun reconcilePrivateDns(privateDnsHost: String): Boolean {
         require(privateDnsHost in PolicyValidator.ALLOWED_PRIVATE_DNS_HOSTS) {
             "Private DNS host is not in allowlist: $privateDnsHost"
         }
-        if (gateway.getGlobalPrivateDnsHost() != privateDnsHost) {
-            gateway.setGlobalPrivateDnsModeSpecifiedHost(privateDnsHost)
-        }
+        if (gateway.getGlobalPrivateDnsHost() == privateDnsHost) return true
+        return gateway.setGlobalPrivateDnsModeSpecifiedHost(privateDnsHost) ==
+            DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR
     }
 
     private fun reconcileHiddenPackages(hiddenPackages: List<String>, installedPackages: Set<String>) {
