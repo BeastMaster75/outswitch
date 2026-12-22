@@ -22,6 +22,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      # Caches Gradle dependencies and the wrapper; written only on main, restored on pull requests.
+      - uses: gradle/actions/setup-gradle@v4
       - uses: astral-sh/setup-uv@v6
       - name: Install gitleaks
         run: |

@@ -75,6 +75,8 @@ class SyncServerAuthAndRoutesTest {
             dpmInstalledPackages = dpmInstalledPackages,
         )
         var installed: Set<String> = installedPackages
+        var accessibilityAlive: Boolean = true
+        var accessibilityServiceShipped: Boolean = true
         val epochClock = AtomicLong(initialEpochSeconds)
         val monoClockMs = AtomicLong(1_000_000L)
         val nonceCache = NonceCache(clockMs = { monoClockMs.get() })
@@ -84,6 +86,8 @@ class SyncServerAuthAndRoutesTest {
             pairedKeyStore = keyStore,
             gateway = gateway,
             installedPackagesProvider = InstalledPackagesProvider { installed },
+            accessibilityLiveness = { accessibilityAlive },
+            accessibilityServiceShipped = { accessibilityServiceShipped },
             nowClock = { Instant.ofEpochSecond(epochClock.get()) },
         )
     }
@@ -631,12 +635,16 @@ class SyncServerAuthAndRoutesTest {
         }
         assertEquals(HttpStatusCode.OK, s1.status)
         val j1 = Json.parseToJsonElement(s1.bodyAsText()).jsonObject
-        assertEquals(setOf("schema_version", "device_owner", "policy_hash", "private_dns", "hidden_count"), j1.keys)
+        assertEquals(
+            setOf("schema_version", "device_owner", "policy_hash", "private_dns", "hidden_count", "accessibility_alive"),
+            j1.keys,
+        )
         assertEquals(1, j1.getValue("schema_version").jsonPrimitive.int)
         assertTrue(j1.getValue("device_owner").jsonPrimitive.boolean)
         assertEquals("", j1.getValue("policy_hash").jsonPrimitive.content)
         assertEquals("", j1.getValue("private_dns").jsonPrimitive.content)
         assertEquals(0, j1.getValue("hidden_count").jsonPrimitive.int)
+        assertTrue(j1.getValue("accessibility_alive").jsonPrimitive.boolean)
 
         // Apply policy: 2 of the 4 hidden_packages are installed -> actual hidden_count = 2
         val policyJson = SyncTestFixtures.exampleConfigJson()
@@ -813,6 +821,8 @@ class SyncServerAuthAndRoutesTest {
             pairedKeyStore = harness.keyStore,
             gateway = harness.gateway,
             installedPackagesProvider = InstalledPackagesProvider { pmVisible },
+            accessibilityLiveness = { true },
+            accessibilityServiceShipped = { true },
         )
         assertEquals(1, restartedCoordinator.readStatus().hiddenCount)
 
@@ -858,9 +868,106 @@ class SyncServerAuthAndRoutesTest {
             pairedKeyStore = harness.keyStore,
             gateway = harness.gateway,
             installedPackagesProvider = InstalledPackagesProvider { pmVisible },
+            accessibilityLiveness = { true },
+            accessibilityServiceShipped = { true },
         )
         restartedCoordinator.reconcileCurrent()
         assertFalse(harness.gateway.isApplicationHidden("com.nonlaunchable.app"))
         assertEquals(0, restartedCoordinator.readStatus().hiddenCount)
+    }
+
+    @Test
+    fun `status reports accessibility_alive from probe and coordinator passes probe to reconcile`() = testApplication {
+        val installed = setOf(
+            "com.outswitch",
+            "com.android.chrome",
+            "com.instagram.android",
+            "com.google.android.youtube",
+        )
+        val harness = TestHarness(
+            root = tempFolder.root,
+            initialEpochSeconds = 1767225600L,
+            installedPackages = installed,
+            dpmInstalledPackages = installed.toMutableSet(),
+        )
+        application {
+            configureOutswitchServer(
+                pairedKeyStore = harness.keyStore,
+                nonceCache = harness.nonceCache,
+                coordinator = harness.coordinator,
+                clockEpochSeconds = { harness.epochClock.get() },
+            )
+        }
+
+        harness.accessibilityAlive = false
+        val s1Sig = SyncTestFixtures.signRequest(SyncTestFixtures.keyASeed(), "GET", "/v1/status", "1767225600", "a11y-1", ByteArray(0))
+        val s1 = client.get("/v1/status") {
+            header(OutswitchServer.HEADER_TIMESTAMP, "1767225600")
+            header(OutswitchServer.HEADER_NONCE, "a11y-1")
+            header(OutswitchServer.HEADER_SIGNATURE, s1Sig)
+        }
+        assertEquals(HttpStatusCode.OK, s1.status)
+        assertFalse(Json.parseToJsonElement(s1.bodyAsText()).jsonObject.getValue("accessibility_alive").jsonPrimitive.boolean)
+
+        val policyJson = SyncTestFixtures.exampleConfigJson()
+        val applySig = SyncTestFixtures.signRequest(
+            SyncTestFixtures.keyASeed(),
+            "POST",
+            "/v1/policy/apply",
+            "1767225600",
+            "a11y-apply",
+            policyJson.toByteArray(Charsets.UTF_8),
+        )
+        val applyResp = client.post("/v1/policy/apply") {
+            header(OutswitchServer.HEADER_TIMESTAMP, "1767225600")
+            header(OutswitchServer.HEADER_NONCE, "a11y-apply")
+            header(OutswitchServer.HEADER_SIGNATURE, applySig)
+            setBody(policyJson)
+        }
+        assertEquals(HttpStatusCode.OK, applyResp.status)
+        assertTrue(harness.gateway.isPackageSuspended("com.instagram.android"))
+        assertTrue(harness.gateway.isPackageSuspended("com.google.android.youtube"))
+
+        harness.accessibilityAlive = true
+        val s2Sig = SyncTestFixtures.signRequest(SyncTestFixtures.keyASeed(), "GET", "/v1/status", "1767225600", "a11y-2", ByteArray(0))
+        val s2 = client.get("/v1/status") {
+            header(OutswitchServer.HEADER_TIMESTAMP, "1767225600")
+            header(OutswitchServer.HEADER_NONCE, "a11y-2")
+            header(OutswitchServer.HEADER_SIGNATURE, s2Sig)
+        }
+        assertEquals(HttpStatusCode.OK, s2.status)
+        assertTrue(Json.parseToJsonElement(s2.bodyAsText()).jsonObject.getValue("accessibility_alive").jsonPrimitive.boolean)
+
+        harness.coordinator.reconcileCurrent()
+        assertFalse(harness.gateway.isPackageSuspended("com.instagram.android"))
+        assertFalse(harness.gateway.isPackageSuspended("com.google.android.youtube"))
+    }
+
+    @Test
+    fun `default policy leaves guarded apps usable while the APK has no accessibility service`() {
+        val installed = setOf("com.outswitch", "com.android.chrome", "com.instagram.android", "com.google.android.youtube")
+        val harness = TestHarness(root = tempFolder.root, installedPackages = installed)
+        harness.accessibilityAlive = false
+        harness.accessibilityServiceShipped = false
+
+        assertTrue(harness.coordinator.applyPolicy(SyncTestFixtures.exampleConfigJson()) is ApplyOutcome.Applied)
+
+        assertEquals(emptySet<String>(), harness.gateway.suspendedPackageSet)
+        assertFalse(harness.coordinator.readStatus().accessibilityAlive)
+    }
+
+    @Test
+    fun `reconcileCurrent finishes a policy whose apply was interrupted after persisting`() {
+        val harness = TestHarness(root = tempFolder.root)
+        var mutationsLeft = 3
+        harness.gateway.onAnyMutator = { check(mutationsLeft-- > 0) { "process died" } }
+        assertTrue(runCatching { harness.coordinator.applyPolicy(SyncTestFixtures.exampleConfigJson()) }.isFailure)
+        assertEquals(null, harness.gateway.getGlobalPrivateDnsHost())
+
+        harness.gateway.onAnyMutator = null
+        harness.coordinator.reconcileCurrent()
+
+        assertEquals("family.adguard-dns.com", harness.gateway.getGlobalPrivateDnsHost())
+        assertTrue(harness.gateway.isApplicationHidden("org.mozilla.firefox"))
     }
 }

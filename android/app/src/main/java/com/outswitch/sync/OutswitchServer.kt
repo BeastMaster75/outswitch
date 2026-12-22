@@ -152,6 +152,7 @@ fun Application.configureOutswitchServer(
                 put("policy_hash", status.policyHash)
                 put("private_dns", status.privateDns)
                 put("hidden_count", status.hiddenCount)
+                put("accessibility_alive", status.accessibilityAlive)
             }.toString()
             call.respondText(json, ContentType.Application.Json, HttpStatusCode.OK)
         }
