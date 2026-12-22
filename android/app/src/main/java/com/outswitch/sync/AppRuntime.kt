@@ -2,6 +2,7 @@ package com.outswitch.sync
 
 import android.content.Context
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import com.outswitch.accessibility.AccessibilityServicePresence
 import com.outswitch.accessibility.AndroidAccessibilityLivenessProbe
 import com.outswitch.accessibility.FileHeartbeatStore
@@ -52,6 +53,11 @@ object AppRuntime {
     fun recoverStoredPolicy(context: Context) {
         runCatching { policyCoordinator(context).reconcileCurrent() }
             .onFailure { Log.e("AppRuntime", "Could not re-apply the stored policy", it) }
+    }
+
+    @VisibleForTesting
+    internal fun setCoordinatorForTests(testCoordinator: PolicyCoordinator?) {
+        synchronized(lock) { coordinator = testCoordinator }
     }
 
     fun createSyncServer(

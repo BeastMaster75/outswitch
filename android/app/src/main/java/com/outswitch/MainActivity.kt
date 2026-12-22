@@ -3,6 +3,7 @@ package com.outswitch
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.outswitch.dpm.PairResult
 import com.outswitch.dpm.PairedKeyStore
+import com.outswitch.reconcile.ReconcileScheduler
 import com.outswitch.sync.AppRuntime
 import com.outswitch.sync.SyncService
 import com.outswitch.sync.SyncServiceState
@@ -41,7 +43,8 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var isKeyPaired by mutableStateOf(false)
-    private lateinit var uiController: SyncUiController
+    @VisibleForTesting
+    internal lateinit var uiController: SyncUiController
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,7 +52,9 @@ class MainActivity : ComponentActivity() {
             keyStore = PairedKeyStore.forFilesDir(filesDir),
             syncStateHolder = AppRuntime.syncStateHolder,
             onPaired = {
-                AppRuntime.policyCoordinator(applicationContext).reconcileCurrent()
+                // The key is already saved, so a failed reconcile must not report the pairing as failed.
+                AppRuntime.recoverStoredPolicy(applicationContext)
+                ReconcileScheduler.ensurePeriodicScheduled(applicationContext)
             },
         )
         refreshPairingState()

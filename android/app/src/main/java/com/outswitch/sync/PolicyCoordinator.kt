@@ -87,14 +87,16 @@ class PolicyCoordinator(
         return DiffOutcome.Classified(PolicyClassifier.classify(activePolicy, parsed.policy))
     }
 
-    fun reconcileCurrent() {
+    /** Returns `false` when Private DNS could not be set and the run is worth retrying. */
+    fun reconcileCurrent(): Boolean {
         synchronized(lock) {
-            if (!gateway.isDeviceOwnerApp()) return
+            if (!gateway.isDeviceOwnerApp()) return true
             val stored = policyStore.load()
             val tracked = policyStore.loadTrackedHiddenTargets()
             val explicitTargets = buildExplicitTargets(stored?.policy, null, tracked)
-            reconcileLocked(stored?.policy, explicitTargets)
+            val dnsApplied = reconcileLocked(stored?.policy, explicitTargets)
             persistCurrentlyHiddenTargets(explicitTargets)
+            return dnsApplied
         }
     }
 
@@ -125,10 +127,10 @@ class PolicyCoordinator(
         }
     }
 
-    private fun reconcileLocked(activePolicy: Policy?, explicitTargets: Set<String>) {
+    private fun reconcileLocked(activePolicy: Policy?, explicitTargets: Set<String>): Boolean {
         val visible = installedPackagesProvider.getInstalledPackages()
         val effectivePackages = visible + explicitTargets
-        reconciler.reconcile(
+        return reconciler.reconcile(
             activePolicy = activePolicy,
             now = nowClock(),
             // An APK without the service could never lift the penalty, so it does not apply one.
