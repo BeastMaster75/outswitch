@@ -58,6 +58,8 @@ class PolicyDiffRouteTest {
             gateway = gateway,
             installedPackagesProvider = InstalledPackagesProvider { installed },
             nowClock = { Instant.ofEpochSecond(epochClock.get()) },
+            accessibilityLiveness = { false },
+            accessibilityServiceShipped = { false },
         )
     }
 
