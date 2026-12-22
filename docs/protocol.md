@@ -22,7 +22,7 @@ Every HTTP request passes the same fixed check order before any route handler ru
 METHOD + "\n" + PATH + "\n" + TIMESTAMP + "\n" + NONCE + "\n" + LOWERCASE_HEX(SHA256(RAW_REQUEST_BODY))
 ```
 
-4. **Atomic nonce replay check (`401`):** `X-Outswitch-Nonce` — Random UUIDv4. Phone atomically checks and inserts the nonce into a 2-minute (`120s`) replay cache, evicting entries older than `120s` on insert. Nonces are inserted **only** after Ed25519 verification passes, so unauthenticated callers cannot fill the cache.
+4. **Atomic nonce replay check (`401`):** `X-Outswitch-Nonce` — Random UUIDv4. Phone atomically checks and inserts the nonce into a `125s` replay cache, evicting older entries on insert. (A request stamped `60s` ahead stays valid for just under `121s`, so the cache must outlast that.) Nonces are inserted **only** after Ed25519 verification passes, so unauthenticated callers cannot fill the cache.
 
 ### Unlock Token Header (v0.2+, only where required)
 - `X-Outswitch-Unlock-Token`: the single-use `unlock_token` from `/v1/unlock/claim`, sent on a `/v1/policy/apply` whose diff is `LOOSEN_REQUIRED` and on every `/v1/app/update`.

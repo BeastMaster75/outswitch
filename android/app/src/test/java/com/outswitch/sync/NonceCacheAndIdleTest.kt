@@ -37,6 +37,17 @@ class NonceCacheAndIdleTest {
     }
 
     @Test
+    fun `default nonce lifetime outlasts a request stamped 60s ahead`() {
+        // Stamped 60 s ahead at the start of a second, it passes the whole-second skew check for just under 121 s.
+        val nowMs = AtomicLong(0L)
+        val cache = NonceCache(clockMs = { nowMs.get() })
+        assertTrue(cache.checkAndInsert("future"))
+
+        nowMs.set(120_999L)
+        assertFalse(cache.checkAndInsert("future"))
+    }
+
+    @Test
     fun `nonce cache checkAndInsert is atomic across concurrent threads`() {
         val cache = NonceCache(ttlMs = 120_000L, clockMs = { 50_000L })
         val threads = 32
