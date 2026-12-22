@@ -1,6 +1,7 @@
 package com.outswitch.policy
 
 import android.os.UserManager
+import com.outswitch.accessibility.AccessibilityModules
 import com.outswitch.crypto.CanonicalJson
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -14,11 +15,9 @@ class PolicyReconciler(private val gateway: DevicePolicyGateway) {
         installedPackages: Set<String>,
         paired: Boolean,
     ) {
-        // Schedules and accessibility liveness arrive in v0.2/v0.3; parameters kept to stabilize signature.
+        // Schedules arrive in v0.2; parameter kept to stabilize signature.
         @Suppress("UNUSED_VARIABLE")
         val unusedNow = now
-        @Suppress("UNUSED_VARIABLE")
-        val unusedAccessibility = isAccessibilityAlive
 
         reconcileSelfDefense()
         if (!paired) return
@@ -28,6 +27,11 @@ class PolicyReconciler(private val gateway: DevicePolicyGateway) {
 
         reconcilePrivateDns(activePolicy.baseline.privateDnsHost)
         reconcileHiddenPackages(activePolicy.baseline.hiddenPackages, installedPackages)
+        reconcileAccessibilityPenalty(
+            accessibilityModules = activePolicy.baseline.accessibilityModules,
+            isAccessibilityAlive = isAccessibilityAlive,
+            installedPackages = installedPackages,
+        )
         reconcileChromeRestrictions(activePolicy.baseline.chrome)
     }
 
@@ -59,6 +63,8 @@ class PolicyReconciler(private val gateway: DevicePolicyGateway) {
                 gateway.addUserRestriction(restriction)
             }
         }
+        // Only a policy can say an extra restriction is no longer wanted.
+        if (activePolicy == null) return
         for (restriction in current) {
             if (restriction !in desired && restriction !in RestrictionFloor.RESTRICTION_FLOOR) {
                 gateway.clearUserRestriction(restriction)
@@ -81,6 +87,22 @@ class PolicyReconciler(private val gateway: DevicePolicyGateway) {
             val shouldHide = pkg in desiredHidden
             if (gateway.isApplicationHidden(pkg) != shouldHide) {
                 gateway.setApplicationHidden(pkg, shouldHide)
+            }
+        }
+    }
+
+    private fun reconcileAccessibilityPenalty(
+        accessibilityModules: List<String>,
+        isAccessibilityAlive: Boolean,
+        installedPackages: Set<String>,
+    ) {
+        val guarded = AccessibilityModules.packagesFor(accessibilityModules)
+        val desiredSuspended = if (isAccessibilityAlive) emptySet() else guarded
+        for (pkg in AccessibilityModules.PACKAGE_BY_MODULE.values.toSet()) {
+            if (pkg == OUTSWITCH_PACKAGE || pkg !in installedPackages) continue
+            val shouldSuspend = pkg in desiredSuspended
+            if (gateway.isPackageSuspended(pkg) != shouldSuspend) {
+                gateway.setPackagesSuspended(listOf(pkg), shouldSuspend)
             }
         }
     }

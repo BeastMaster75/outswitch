@@ -15,13 +15,18 @@ The project follows the usual GitHub open-source flow.
   (code-owner approval; only the maintainer's own PRs bypass it, since GitHub forbids self-approval).
 - The `Claude review` workflow comments on every non-draft, non-fork pull request. It is advice for the
   maintainer, not a required check.
+- CodeRabbit (configured in `.coderabbit.yaml`) also reviews pull requests once its GitHub App is installed.
+  It is advice too, never a required check. While the repository has fewer than 10 stars it reviews only when
+  a comment asks `@coderabbitai review`.
+- Reviewers, human or automated, may describe a security bug that the pull request under review introduces.
+  A vulnerability in code already on `main` or released goes to a private report ([SECURITY.md](../SECURITY.md)).
 - Branches are short-lived and cut from `main`: `<type>/<short-name>`, where type is `feat`, `fix`, `docs`,
   `test`, `refactor` or `chore` (`fix/nonce-cache-expiry`).
 - Outside contributors work from a fork, with the same branch names.
 - Pull requests are squash-merged. GitHub deletes the head branch on merge.
 - Commit messages are imperative and describe the change ("Reject stale timestamps"). A Conventional
-  Commits prefix is optional. No AI attribution. Each commit or PR names the principles in
-  `docs/principles.md` it touches when it touches any.
+  Commits prefix is optional. AI attribution (`Co-Authored-By`, "Generated with") is welcome. Each commit
+  or PR names the principles in `docs/principles.md` it touches when it touches any.
 - Rebase on `main` instead of merging `main` into a branch. Never force-push someone else's branch.
 
 ## Issues
@@ -36,7 +41,7 @@ All work is tracked in GitHub issues on this repository. There is no other track
 - Large changes (enforcement, the wire protocol or the policy schema) start with a design proposal in the
   issue (problem, approach, impact on `docs/` and the protocol, and required on-device checks) approved by
   the maintainer before code.
-- A pull request names its issue with `Closes #n`. Security findings never go in an issue
+- A pull request names its issue with `Closes #n`. Vulnerabilities in code on `main` or released never go in an issue
   ([SECURITY.md](../SECURITY.md)).
 
 ## Invariants
@@ -55,7 +60,6 @@ new invariant gets a check, it is added here too.
 | `desktop/core` has no stdin, stdout, stderr, `os.Exit` or `log.Fatal` | check-rules `core-io` |
 | No private keys or keystores in the tree | check-rules `secrets` + gitleaks when installed |
 | `schemas/test-vectors.json` matches `tools/testvectors/regen.py` | gates `vectors` |
-| No AI attribution in commit messages | commit-msg hook |
 
 ## Writing a Change
 

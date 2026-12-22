@@ -261,5 +261,505 @@
         "expected": "reject"
       }
     ]
-  }
+  },
+  "policy_diff": [
+    {
+      "name": "identical_noop",
+      "proposed": {
+        "meta": {
+          "schema_version": 1
+        },
+        "friction": {
+          "typing_words": 100,
+          "min_typing_seconds": 75,
+          "cooldown_minutes": 60,
+          "claim_window_minutes": 15,
+          "break_glass_hours": 72,
+          "break_glass_claim_minutes": 120
+        },
+        "baseline": {
+          "private_dns_host": "family.adguard-dns.com",
+          "allowed_browsers": [
+            "com.android.chrome"
+          ],
+          "allowed_vpns": [
+            "com.tailscale.ipn"
+          ],
+          "hidden_packages": [
+            "com.zhiliaoapp.musically",
+            "org.mozilla.firefox",
+            "com.brave.browser",
+            "com.duckduckgo.mobile.android"
+          ],
+          "user_restrictions": [
+            "no_config_tethering"
+          ],
+          "accessibility_modules": [
+            "instagram_reels",
+            "youtube_shorts"
+          ],
+          "chrome": {
+            "force_google_safe_search": true,
+            "force_youtube_restrict": 2,
+            "incognito_mode_availability": 1,
+            "dns_over_https_mode": "off",
+            "url_blocklist": [
+              "tiktok.com",
+              "youtube.com/shorts",
+              "instagram.com/reels",
+              "yandex.com",
+              "yandex.ru",
+              "chrome://flags"
+            ],
+            "url_allowlist": []
+          }
+        },
+        "schedules": [
+          {
+            "name": "deep_work",
+            "days": [
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri"
+            ],
+            "start": "09:00",
+            "end": "17:00",
+            "suspend_packages": [
+              "com.instagram.android",
+              "com.reddit.frontpage",
+              "com.google.android.googlequicksearchbox"
+            ],
+            "extra_url_blocklist": [
+              "*?tbm=isch",
+              "*?udm=2"
+            ],
+            "extra_restrictions": []
+          }
+        ]
+      },
+      "response": {
+        "classification": "NOOP",
+        "weakened_fields": []
+      }
+    },
+    {
+      "name": "neutral_dns_switch_tighten",
+      "proposed": {
+        "meta": {
+          "schema_version": 1
+        },
+        "friction": {
+          "typing_words": 100,
+          "min_typing_seconds": 75,
+          "cooldown_minutes": 60,
+          "claim_window_minutes": 15,
+          "break_glass_hours": 72,
+          "break_glass_claim_minutes": 120
+        },
+        "baseline": {
+          "private_dns_host": "family-filter-dns.cleanbrowsing.org",
+          "allowed_browsers": [
+            "com.android.chrome"
+          ],
+          "allowed_vpns": [
+            "com.tailscale.ipn"
+          ],
+          "hidden_packages": [
+            "com.zhiliaoapp.musically",
+            "org.mozilla.firefox",
+            "com.brave.browser",
+            "com.duckduckgo.mobile.android"
+          ],
+          "user_restrictions": [
+            "no_config_tethering"
+          ],
+          "accessibility_modules": [
+            "instagram_reels",
+            "youtube_shorts"
+          ],
+          "chrome": {
+            "force_google_safe_search": true,
+            "force_youtube_restrict": 2,
+            "incognito_mode_availability": 1,
+            "dns_over_https_mode": "off",
+            "url_blocklist": [
+              "tiktok.com",
+              "youtube.com/shorts",
+              "instagram.com/reels",
+              "yandex.com",
+              "yandex.ru",
+              "chrome://flags"
+            ],
+            "url_allowlist": []
+          }
+        },
+        "schedules": [
+          {
+            "name": "deep_work",
+            "days": [
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri"
+            ],
+            "start": "09:00",
+            "end": "17:00",
+            "suspend_packages": [
+              "com.instagram.android",
+              "com.reddit.frontpage",
+              "com.google.android.googlequicksearchbox"
+            ],
+            "extra_url_blocklist": [
+              "*?tbm=isch",
+              "*?udm=2"
+            ],
+            "extra_restrictions": []
+          }
+        ]
+      },
+      "response": {
+        "classification": "TIGHTEN_ONLY",
+        "weakened_fields": []
+      }
+    },
+    {
+      "name": "tighten_baseline_and_friction",
+      "proposed": {
+        "meta": {
+          "schema_version": 1
+        },
+        "friction": {
+          "typing_words": 150,
+          "min_typing_seconds": 75,
+          "cooldown_minutes": 60,
+          "claim_window_minutes": 10,
+          "break_glass_hours": 72,
+          "break_glass_claim_minutes": 120
+        },
+        "baseline": {
+          "private_dns_host": "family.adguard-dns.com",
+          "allowed_browsers": [
+            "com.android.chrome"
+          ],
+          "allowed_vpns": [
+            "com.tailscale.ipn"
+          ],
+          "hidden_packages": [
+            "com.zhiliaoapp.musically",
+            "org.mozilla.firefox",
+            "com.brave.browser",
+            "com.duckduckgo.mobile.android",
+            "com.opera.browser"
+          ],
+          "user_restrictions": [
+            "no_config_tethering",
+            "no_usb_file_transfer"
+          ],
+          "accessibility_modules": [
+            "instagram_reels",
+            "youtube_shorts"
+          ],
+          "chrome": {
+            "force_google_safe_search": true,
+            "force_youtube_restrict": 2,
+            "incognito_mode_availability": 1,
+            "dns_over_https_mode": "off",
+            "url_blocklist": [
+              "tiktok.com",
+              "youtube.com/shorts",
+              "instagram.com/reels",
+              "yandex.com",
+              "yandex.ru",
+              "chrome://flags",
+              "facebook.com"
+            ],
+            "url_allowlist": []
+          }
+        },
+        "schedules": [
+          {
+            "name": "deep_work",
+            "days": [
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri"
+            ],
+            "start": "09:00",
+            "end": "17:00",
+            "suspend_packages": [
+              "com.instagram.android",
+              "com.reddit.frontpage",
+              "com.google.android.googlequicksearchbox"
+            ],
+            "extra_url_blocklist": [
+              "*?tbm=isch",
+              "*?udm=2"
+            ],
+            "extra_restrictions": []
+          }
+        ]
+      },
+      "response": {
+        "classification": "TIGHTEN_ONLY",
+        "weakened_fields": []
+      }
+    },
+    {
+      "name": "tighten_promote_schedule_to_baseline",
+      "proposed": {
+        "meta": {
+          "schema_version": 1
+        },
+        "friction": {
+          "typing_words": 100,
+          "min_typing_seconds": 75,
+          "cooldown_minutes": 60,
+          "claim_window_minutes": 15,
+          "break_glass_hours": 72,
+          "break_glass_claim_minutes": 120
+        },
+        "baseline": {
+          "private_dns_host": "family.adguard-dns.com",
+          "allowed_browsers": [
+            "com.android.chrome"
+          ],
+          "allowed_vpns": [
+            "com.tailscale.ipn"
+          ],
+          "hidden_packages": [
+            "com.zhiliaoapp.musically",
+            "org.mozilla.firefox",
+            "com.brave.browser",
+            "com.duckduckgo.mobile.android",
+            "com.instagram.android"
+          ],
+          "user_restrictions": [
+            "no_config_tethering"
+          ],
+          "accessibility_modules": [
+            "instagram_reels",
+            "youtube_shorts"
+          ],
+          "chrome": {
+            "force_google_safe_search": true,
+            "force_youtube_restrict": 2,
+            "incognito_mode_availability": 1,
+            "dns_over_https_mode": "off",
+            "url_blocklist": [
+              "tiktok.com",
+              "youtube.com/shorts",
+              "instagram.com/reels",
+              "yandex.com",
+              "yandex.ru",
+              "chrome://flags",
+              "*?tbm=isch"
+            ],
+            "url_allowlist": []
+          }
+        },
+        "schedules": [
+          {
+            "name": "deep_work",
+            "days": [
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri"
+            ],
+            "start": "09:00",
+            "end": "17:00",
+            "suspend_packages": [
+              "com.reddit.frontpage",
+              "com.google.android.googlequicksearchbox"
+            ],
+            "extra_url_blocklist": [
+              "*?udm=2"
+            ],
+            "extra_restrictions": []
+          }
+        ]
+      },
+      "response": {
+        "classification": "TIGHTEN_ONLY",
+        "weakened_fields": []
+      }
+    },
+    {
+      "name": "loosen_schedule_window_shift",
+      "proposed": {
+        "meta": {
+          "schema_version": 1
+        },
+        "friction": {
+          "typing_words": 100,
+          "min_typing_seconds": 75,
+          "cooldown_minutes": 60,
+          "claim_window_minutes": 15,
+          "break_glass_hours": 72,
+          "break_glass_claim_minutes": 120
+        },
+        "baseline": {
+          "private_dns_host": "family.adguard-dns.com",
+          "allowed_browsers": [
+            "com.android.chrome"
+          ],
+          "allowed_vpns": [
+            "com.tailscale.ipn"
+          ],
+          "hidden_packages": [
+            "com.zhiliaoapp.musically",
+            "org.mozilla.firefox",
+            "com.brave.browser",
+            "com.duckduckgo.mobile.android"
+          ],
+          "user_restrictions": [
+            "no_config_tethering"
+          ],
+          "accessibility_modules": [
+            "instagram_reels",
+            "youtube_shorts"
+          ],
+          "chrome": {
+            "force_google_safe_search": true,
+            "force_youtube_restrict": 2,
+            "incognito_mode_availability": 1,
+            "dns_over_https_mode": "off",
+            "url_blocklist": [
+              "tiktok.com",
+              "youtube.com/shorts",
+              "instagram.com/reels",
+              "yandex.com",
+              "yandex.ru",
+              "chrome://flags"
+            ],
+            "url_allowlist": []
+          }
+        },
+        "schedules": [
+          {
+            "name": "deep_work",
+            "days": [
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri"
+            ],
+            "start": "10:00",
+            "end": "18:00",
+            "suspend_packages": [
+              "com.instagram.android",
+              "com.reddit.frontpage",
+              "com.google.android.googlequicksearchbox"
+            ],
+            "extra_url_blocklist": [
+              "*?tbm=isch",
+              "*?udm=2"
+            ],
+            "extra_restrictions": []
+          }
+        ]
+      },
+      "response": {
+        "classification": "LOOSEN_REQUIRED",
+        "weakened_fields": [
+          "schedules"
+        ]
+      }
+    },
+    {
+      "name": "mixed_loosen_required",
+      "proposed": {
+        "meta": {
+          "schema_version": 1
+        },
+        "friction": {
+          "typing_words": 150,
+          "min_typing_seconds": 75,
+          "cooldown_minutes": 60,
+          "claim_window_minutes": 30,
+          "break_glass_hours": 72,
+          "break_glass_claim_minutes": 60
+        },
+        "baseline": {
+          "private_dns_host": "family.adguard-dns.com",
+          "allowed_browsers": [
+            "com.android.chrome",
+            "com.sec.android.app.sbrowser"
+          ],
+          "allowed_vpns": [
+            "com.tailscale.ipn"
+          ],
+          "hidden_packages": [
+            "org.mozilla.firefox",
+            "com.brave.browser",
+            "com.duckduckgo.mobile.android",
+            "com.opera.browser"
+          ],
+          "user_restrictions": [
+            "no_config_tethering"
+          ],
+          "accessibility_modules": [
+            "instagram_reels",
+            "youtube_shorts"
+          ],
+          "chrome": {
+            "force_google_safe_search": true,
+            "force_youtube_restrict": 1,
+            "incognito_mode_availability": 1,
+            "dns_over_https_mode": "off",
+            "url_blocklist": [
+              "tiktok.com",
+              "youtube.com/shorts",
+              "instagram.com/reels",
+              "yandex.com",
+              "yandex.ru",
+              "chrome://flags"
+            ],
+            "url_allowlist": []
+          }
+        },
+        "schedules": [
+          {
+            "name": "deep_work",
+            "days": [
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri"
+            ],
+            "start": "10:00",
+            "end": "18:00",
+            "suspend_packages": [
+              "com.instagram.android",
+              "com.reddit.frontpage",
+              "com.google.android.googlequicksearchbox"
+            ],
+            "extra_url_blocklist": [
+              "*?tbm=isch",
+              "*?udm=2"
+            ],
+            "extra_restrictions": []
+          }
+        ]
+      },
+      "response": {
+        "classification": "LOOSEN_REQUIRED",
+        "weakened_fields": [
+          "baseline.allowed_browsers",
+          "baseline.chrome.force_youtube_restrict",
+          "baseline.hidden_packages",
+          "friction.claim_window_minutes",
+          "schedules"
+        ]
+      }
+    }
+  ]
 }

@@ -7,6 +7,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.createApplicationPlugin
 import io.ktor.server.application.install
 import io.ktor.server.request.httpMethod
@@ -19,8 +20,10 @@ import io.ktor.server.routing.routing
 import io.ktor.util.AttributeKey
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readAvailable
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
@@ -149,30 +152,16 @@ fun Application.configureOutswitchServer(
                 put("policy_hash", status.policyHash)
                 put("private_dns", status.privateDns)
                 put("hidden_count", status.hiddenCount)
+                put("accessibility_alive", status.accessibilityAlive)
             }.toString()
             call.respondText(json, ContentType.Application.Json, HttpStatusCode.OK)
         }
 
         post("/v1/policy/apply") {
-            val rawBytes = call.attributes[RawBodyAttributeKey]
-            val rawJson = decodeStrictUtf8(rawBytes)
-            if (rawJson == null) {
-                val err = buildJsonObject {
-                    put("error", "invalid_json")
-                    put("field", "")
-                }.toString()
-                call.respondText(err, ContentType.Application.Json, HttpStatusCode.UnprocessableEntity)
-                return@post
-            }
+            val rawJson = call.receivePolicyJsonOrRespond422() ?: return@post
 
             when (val outcome = coordinator.applyPolicy(rawJson)) {
-                is ApplyOutcome.Invalid -> {
-                    val err = buildJsonObject {
-                        put("error", outcome.error)
-                        put("field", outcome.field)
-                    }.toString()
-                    call.respondText(err, ContentType.Application.Json, HttpStatusCode.UnprocessableEntity)
-                }
+                is ApplyOutcome.Invalid -> call.respondValidationError(outcome.error, outcome.field)
                 is ApplyOutcome.Applied -> {
                     val ok = buildJsonObject {
                         put("policy_hash", outcome.policyHash)
@@ -181,7 +170,42 @@ fun Application.configureOutswitchServer(
                 }
             }
         }
+
+        post("/v1/policy/diff") {
+            val rawJson = call.receivePolicyJsonOrRespond422() ?: return@post
+
+            when (val outcome = coordinator.diffPolicy(rawJson)) {
+                is DiffOutcome.Invalid -> call.respondValidationError(outcome.error, outcome.field)
+                is DiffOutcome.Classified -> {
+                    val ok = buildJsonObject {
+                        put("classification", outcome.result.classification.name)
+                        putJsonArray("weakened_fields") {
+                            outcome.result.weakenedFields.forEach(::add)
+                        }
+                    }.toString()
+                    call.respondText(ok, ContentType.Application.Json, HttpStatusCode.OK)
+                }
+            }
+        }
     }
+}
+
+private suspend fun ApplicationCall.receivePolicyJsonOrRespond422(): String? {
+    val rawBytes = attributes[RawBodyAttributeKey]
+    val rawJson = decodeStrictUtf8(rawBytes)
+    if (rawJson == null) {
+        respondValidationError("invalid_json", "")
+        return null
+    }
+    return rawJson
+}
+
+private suspend fun ApplicationCall.respondValidationError(error: String, field: String) {
+    val err = buildJsonObject {
+        put("error", error)
+        put("field", field)
+    }.toString()
+    respondText(err, ContentType.Application.Json, HttpStatusCode.UnprocessableEntity)
 }
 
 private suspend fun readBoundedBody(channel: ByteReadChannel, maxBytes: Int): ByteArray? {

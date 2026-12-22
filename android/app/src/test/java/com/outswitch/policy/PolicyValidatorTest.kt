@@ -357,4 +357,25 @@ class PolicyValidatorTest {
             "friction.typing_words",
         )
     }
+
+    @Test
+    fun `url lists are capped at what Chrome applies, counting schedule extras`() {
+        val base = validPolicy()
+        fun urls(count: Int) = List(count) { "u$it.example" }
+        fun policy(block: Int, allow: Int = 0, vararg extras: Int) = base.copy(
+            baseline = base.baseline.copy(
+                chrome = base.baseline.chrome.copy(urlBlocklist = urls(block), urlAllowlist = urls(allow)),
+            ),
+            schedules = extras.map { base.schedules.single().copy(extraUrlBlocklist = urls(it)) },
+        )
+
+        assertValid(policy(block = 1000, allow = 1000))
+        assertValid(policy(block = 998, allow = 0, 1, 1))
+        assertEquals("too_many_entries", assertInvalid(policy(block = 1001), "baseline.chrome.url_blocklist").error)
+        assertInvalid(policy(block = 0, allow = 1001), "baseline.chrome.url_allowlist")
+        assertInvalid(policy(block = 998, allow = 0, 1, 2), "schedules[1].extra_url_blocklist")
+        // Chrome counts repeated entries too.
+        val repeated = base.baseline.chrome.copy(urlBlocklist = List(1001) { "tiktok.com" })
+        assertInvalid(base.copy(baseline = base.baseline.copy(chrome = repeated)), "baseline.chrome.url_blocklist")
+    }
 }

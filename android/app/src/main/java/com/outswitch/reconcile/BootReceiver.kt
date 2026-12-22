@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.outswitch.sync.AppRuntime
+import kotlin.concurrent.thread
 
 /**
  * Re-applies stored Device Owner policy on boot and guarantees the 15-minute WorkManager
@@ -18,11 +19,19 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
         val appContext = context.applicationContext
-        try {
-            AppRuntime.policyCoordinator(appContext).reconcileCurrent()
-        } catch (_: Exception) {
-            // Keep the receiver alive so the periodic backstop still gets scheduled to retry.
-        }
         ReconcileScheduler.ensurePeriodicScheduled(appContext)
+        // Setting Private DNS connects to the DNS host, which Android forbids on the main thread.
+        val pending: PendingResult? = goAsync()
+        thread(name = THREAD_NAME) {
+            try {
+                AppRuntime.recoverStoredPolicy(appContext)
+            } finally {
+                pending?.finish()
+            }
+        }
+    }
+
+    companion object {
+        internal const val THREAD_NAME = "boot-reconcile"
     }
 }

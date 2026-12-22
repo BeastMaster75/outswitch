@@ -44,6 +44,12 @@ type signingInvalidVector struct {
 	ExpectedValid bool   `json:"expected_valid"`
 }
 
+type policyDiffVector struct {
+	Name     string          `json:"name"`
+	Proposed json.RawMessage `json:"proposed"`
+	Response DiffResult      `json:"response"`
+}
+
 type vectors struct {
 	CanonicalJSON []canonicalVector `json:"canonical_json"`
 	Ed25519       struct {
@@ -57,6 +63,7 @@ type vectors struct {
 		Valid   []signingValidVector   `json:"valid"`
 		Invalid []signingInvalidVector `json:"invalid"`
 	} `json:"signing"`
+	PolicyDiff []policyDiffVector `json:"policy_diff"`
 }
 
 func loadVectors(t *testing.T) *vectors {

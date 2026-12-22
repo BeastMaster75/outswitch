@@ -86,6 +86,8 @@ class ReconcileTriggersTest {
             pairedKeyStore = keyStore,
             gateway = gateway,
             installedPackagesProvider = InstalledPackagesProvider { installedPackages.toSet() },
+            accessibilityLiveness = { true },
+            accessibilityServiceShipped = { true },
             nowClock = { Instant.parse("2026-01-01T12:00:00Z") },
         )
         AppRuntime.setCoordinatorForTests(coordinator)
@@ -97,6 +99,13 @@ class ReconcileTriggersTest {
         WorkManager.getInstance(context).cancelAllWork()
         cleanFilesDir()
         workerExecutor.shutdownNow()
+    }
+
+    private fun bootAndWait() {
+        BootReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
+        Thread.getAllStackTraces().keys
+            .filter { it.name == BootReceiver.THREAD_NAME }
+            .forEach { it.join(TimeUnit.SECONDS.toMillis(5)) }
     }
 
     private fun cleanFilesDir() {
@@ -153,7 +162,7 @@ class ReconcileTriggersTest {
         keyStore.pairBase64(SyncTestFixtures.keyAPubB64())
         policyStore.saveCanonical(SyncTestFixtures.exampleConfigJson())
 
-        BootReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
+        bootAndWait()
 
         // Verify BootReceiver directly invoked reconcileCurrent() before any WorkManager worker ran.
         assertEquals(0, workerRanCount.get())
@@ -209,7 +218,7 @@ class ReconcileTriggersTest {
         keyStore.pairBase64(SyncTestFixtures.keyAPubB64())
         gateway.onAnyMutator = { throw IOException("transient binder failure") }
 
-        BootReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
+        bootAndWait()
 
         val workInfos = WorkManager.getInstance(context)
             .getWorkInfosForUniqueWork(ReconcileScheduler.UNIQUE_WORK_NAME)
@@ -236,7 +245,7 @@ class ReconcileTriggersTest {
 
         // Repeated schedule + BootReceiver preserve same UUID (ExistingPeriodicWorkPolicy.KEEP)
         ReconcileScheduler.ensurePeriodicScheduled(context)
-        BootReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
+        bootAndWait()
         val afterBootInfos = workManager.getWorkInfosForUniqueWork(ReconcileScheduler.UNIQUE_WORK_NAME).get()
         assertEquals(1, afterBootInfos.size)
         assertEquals(initialId, afterBootInfos.single().id)
@@ -393,7 +402,7 @@ class ReconcileTriggersTest {
             })
             val bootFuture = pool.submit(Callable {
                 concurrentStarted.countDown()
-                BootReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
+                bootAndWait()
             })
             val statusFuture = pool.submit(Callable {
                 concurrentStarted.countDown()
@@ -438,7 +447,7 @@ class ReconcileTriggersTest {
     fun `unpaired device gets self-defense only via BootReceiver and ReconcileWorker even with policy file on disk`() {
         policyStore.saveCanonical(SyncTestFixtures.exampleConfigJson())
 
-        BootReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
+        bootAndWait()
         assertSelfDefenseOnly()
 
         gateway.mutatorCalls.clear()
@@ -490,5 +499,36 @@ class ReconcileTriggersTest {
         assertEquals(ListenableWorker.Result.success(), workerAfterReinstall.doWork())
         assertTrue(gateway.isApplicationHidden("com.zhiliaoapp.musically"))
         assertEquals(2, coordinator.readStatus().hiddenCount)
+    }
+
+    @Test
+    fun `boot reconcile stays off the main thread, where setting Private DNS is not allowed`() {
+        keyStore.pairBase64(SyncTestFixtures.keyAPubB64())
+        policyStore.saveCanonical(SyncTestFixtures.exampleConfigJson())
+        // Hold the periodic worker back, because the test WorkManager would run it on the main thread.
+        WorkManagerTestInitHelper.initializeTestWorkManager(
+            context,
+            Configuration.Builder().setExecutor(Executor { }).setTaskExecutor(SynchronousExecutor()).build(),
+        )
+        val onMainThread = AtomicInteger(0)
+        gateway.onAnyMutator = { if (Looper.myLooper() == Looper.getMainLooper()) onMainThread.incrementAndGet() }
+
+        bootAndWait()
+
+        assertTrue(gateway.mutatorCalls.isNotEmpty())
+        assertEquals(0, onMainThread.get())
+    }
+
+    @Test
+    fun `a run that keeps failing returns to the 15-minute schedule instead of backing off for hours`() {
+        keyStore.pairBase64(SyncTestFixtures.keyAPubB64())
+        gateway.onAnyMutator = { throw IOException("storage offline") }
+        fun attempt(count: Int) = TestWorkerBuilder.from(context, ReconcileWorker::class.java, workerExecutor)
+            .setRunAttemptCount(count)
+            .build()
+            .doWork()
+
+        assertEquals(ListenableWorker.Result.retry(), attempt(2))
+        assertEquals(ListenableWorker.Result.failure(), attempt(3))
     }
 }

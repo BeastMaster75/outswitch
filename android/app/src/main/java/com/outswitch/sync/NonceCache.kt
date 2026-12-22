@@ -36,6 +36,7 @@ class NonceCache(
     fun size(): Int = synchronized(lock) { entries.size }
 
     companion object {
-        const val DEFAULT_TTL_MS = 120_000L
+        // A request stamped 60 s ahead passes the whole-second skew check for just under 121 s.
+        const val DEFAULT_TTL_MS = (2 * OutswitchServer.MAX_TIMESTAMP_SKEW_SECONDS + 5) * 1000L
     }
 }

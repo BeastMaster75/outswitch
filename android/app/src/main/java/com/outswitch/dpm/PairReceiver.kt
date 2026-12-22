@@ -31,11 +31,8 @@ class PairReceiver : BroadcastReceiver() {
         when (result) {
             PairResult.Accepted -> {
                 val appContext = context.applicationContext
-                try {
-                    AppRuntime.policyCoordinator(appContext).reconcileCurrent()
-                } catch (_: Exception) {
-                    // Key is already persisted; keep receiver alive so the periodic backstop schedules and retries.
-                }
+                // The key is already saved, so a failed reconcile must not report the pairing as failed.
+                AppRuntime.recoverStoredPolicy(appContext)
                 ReconcileScheduler.ensurePeriodicScheduled(appContext)
                 deliverResult(Activity.RESULT_OK, "accepted")
             }

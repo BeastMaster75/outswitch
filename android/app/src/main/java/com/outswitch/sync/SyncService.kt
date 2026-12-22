@@ -17,22 +17,24 @@ import com.outswitch.dpm.PairedKeyStore
 import io.ktor.server.cio.CIOApplicationEngine
 import io.ktor.server.engine.EmbeddedServer
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 class SyncService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val lifecycleMutex = Mutex()
-
-    @Volatile
-    private var server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
-
-    @Volatile
-    private var watchdog: IdleWatchdog? = null
+    private val lifecycle = SyncServerLifecycle<RunningServer>(
+        mutex = lifecycleMutex,
+        dispatcher = Dispatchers.IO,
+        stopServer = { running ->
+            running.watchdog.stop()
+            runCatching { running.server.stop(150, 500) }
+            AppRuntime.syncStateHolder.markStopped()
+        },
+    )
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -43,7 +45,7 @@ class SyncService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            stopServerAndService()
+            stopServerAndService(startId)
             return START_NOT_STICKY
         }
 
@@ -54,74 +56,61 @@ class SyncService : Service() {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
         )
 
-        serviceScope.launch {
-            startServerLocked()
-        }
+        launchInOrder { startServer(startId) }
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
-        val currentWatchdog = watchdog
-        val currentServer = server
-        watchdog = null
-        server = null
-        currentWatchdog?.stop()
-        AppRuntime.syncStateHolder.markStopped()
+        lifecycle.close()
         serviceScope.cancel()
-        if (currentServer != null) {
-            CoroutineScope(Dispatchers.IO).launch {
-                runCatching { currentServer.stop(150, 500) }
-            }
-        }
         super.onDestroy()
     }
 
-    private suspend fun startServerLocked() {
-        lifecycleMutex.withLock {
-            if (server != null) {
-                watchdog?.touch()
-                return
-            }
-            val newWatchdog = IdleWatchdog(
+    /** Undispatched, so blocks reach the lifecycle lock in the order they were launched. */
+    private fun launchInOrder(block: suspend CoroutineScope.() -> Unit) =
+        serviceScope.launch(start = CoroutineStart.UNDISPATCHED, block = block)
+
+    private suspend fun startServer(startId: Int) {
+        lifecycle.start(onAlreadyRunning = { it.startId = startId; it.watchdog.start() }) {
+            AppRuntime.recoverStoredPolicy(applicationContext)
+            val watchdog = IdleWatchdog(
                 timeoutMs = IdleWatchdog.DEFAULT_IDLE_TIMEOUT_MS,
                 scope = serviceScope,
-                onTimeout = { stopServerAndService() },
+                onTimeout = ::stopIfIdle,
             )
-            val newServer = AppRuntime.createSyncServer(
+            val server = AppRuntime.createSyncServer(
                 pairedKeyStore = PairedKeyStore.forFilesDir(filesDir),
                 coordinator = AppRuntime.policyCoordinator(applicationContext),
-                onAuthenticatedRequest = { newWatchdog.touch() },
+                onAuthenticatedRequest = { watchdog.touch() },
             )
             try {
-                newServer.start(wait = false)
-                server = newServer
-                watchdog = newWatchdog
-                newWatchdog.start()
+                server.start(wait = false)
+                watchdog.start()
                 AppRuntime.syncStateHolder.markRunning(OutswitchServer.DEFAULT_PORT)
+                RunningServer(server, watchdog, startId)
             } catch (t: Throwable) {
-                newWatchdog.stop()
-                runCatching { newServer.stop(100, 300) }
+                watchdog.stop()
+                runCatching { server.stop(100, 300) }
                 AppRuntime.syncStateHolder.markStopped(t.message ?: "failed to start sync server")
-                ServiceCompat.stopForeground(this@SyncService, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                stopSelfResult(startId)
+                null
             }
         }
     }
 
-    private fun stopServerAndService() {
-        serviceScope.launch {
-            lifecycleMutex.withLock {
-                watchdog?.stop()
-                watchdog = null
-                val current = server
-                server = null
-                if (current != null) {
-                    runCatching { current.stop(150, 500) }
-                }
-            }
-            AppRuntime.syncStateHolder.markStopped()
-            ServiceCompat.stopForeground(this@SyncService, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            stopSelf()
+    /** Stops the server, and the service too unless a newer start arrived after [startId]. */
+    private fun stopServerAndService(startId: Int) {
+        launchInOrder {
+            lifecycle.stop()
+            stopSelfResult(startId)
+        }
+    }
+
+    /** A start that got the lock before this one re-armed the watchdog, so its server is kept. */
+    private fun stopIfIdle() {
+        launchInOrder {
+            val stopped = lifecycle.stop(onlyIf = { !it.watchdog.isRunning }) ?: return@launchInOrder
+            stopSelfResult(stopped.startId)
         }
     }
 
@@ -160,7 +149,15 @@ class SyncService : Service() {
             .build()
     }
 
+    private class RunningServer(
+        val server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>,
+        val watchdog: IdleWatchdog,
+        /** The newest start this server answers; written only under the lifecycle lock. */
+        var startId: Int,
+    )
+
     companion object {
+        private val lifecycleMutex = Mutex()
         private const val CHANNEL_ID = "outswitch_sync"
         private const val NOTIFICATION_ID = 1001
         const val ACTION_START = "com.outswitch.action.START_SYNC"

@@ -3,8 +3,11 @@ package com.outswitch.sync
 import com.outswitch.crypto.CanonicalJson
 import com.outswitch.dpm.PairedKeyStore
 import com.outswitch.policy.DevicePolicyGateway
+import com.outswitch.policy.DiffClassification
 import com.outswitch.policy.InstalledPackagesProvider
 import com.outswitch.policy.Policy
+import com.outswitch.policy.PolicyClassifier
+import com.outswitch.policy.PolicyDiffResult
 import com.outswitch.policy.PolicyParseResult
 import com.outswitch.policy.PolicyReconciler
 import com.outswitch.policy.PolicyValidator
@@ -15,12 +18,18 @@ sealed interface ApplyOutcome {
     data class Invalid(val error: String, val field: String) : ApplyOutcome
 }
 
+sealed interface DiffOutcome {
+    data class Classified(val result: PolicyDiffResult) : DiffOutcome
+    data class Invalid(val error: String, val field: String) : DiffOutcome
+}
+
 data class StatusSnapshot(
     val schemaVersion: Int,
     val deviceOwner: Boolean,
     val policyHash: String,
     val privateDns: String,
     val hiddenCount: Int,
+    val accessibilityAlive: Boolean,
 )
 
 /**
@@ -32,6 +41,8 @@ class PolicyCoordinator(
     private val pairedKeyStore: PairedKeyStore,
     private val gateway: DevicePolicyGateway,
     private val installedPackagesProvider: InstalledPackagesProvider,
+    private val accessibilityLiveness: () -> Boolean,
+    private val accessibilityServiceShipped: () -> Boolean,
     private val reconciler: PolicyReconciler = PolicyReconciler(gateway),
     private val nowClock: () -> Instant = { Instant.now() },
 ) {
@@ -56,6 +67,24 @@ class PolicyCoordinator(
             persistCurrentlyHiddenTargets(explicitTargets)
             return ApplyOutcome.Applied(policyHash)
         }
+    }
+
+    fun diffPolicy(rawJson: String): DiffOutcome {
+        val parsed = PolicyValidator.parseAndValidate(rawJson)
+        if (parsed !is PolicyParseResult.Valid) {
+            val invalid = parsed as PolicyParseResult.Invalid
+            return DiffOutcome.Invalid(invalid.error, invalid.field)
+        }
+
+        val activePolicy = synchronized(lock) {
+            val stored = policyStore.load()
+            if (stored == null && policyStore.hasStoredPolicy()) {
+                // Nothing to compare with, so the proposal cannot be shown to be as strict.
+                return DiffOutcome.Classified(PolicyDiffResult(DiffClassification.LOOSEN_REQUIRED, emptyList()))
+            }
+            stored?.policy
+        }
+        return DiffOutcome.Classified(PolicyClassifier.classify(activePolicy, parsed.policy))
     }
 
     fun reconcileCurrent() {
@@ -91,6 +120,7 @@ class PolicyCoordinator(
                 policyHash = stored?.policyHash.orEmpty(),
                 privateDns = privateDns,
                 hiddenCount = hiddenCount,
+                accessibilityAlive = accessibilityLiveness(),
             )
         }
     }
@@ -101,7 +131,8 @@ class PolicyCoordinator(
         reconciler.reconcile(
             activePolicy = activePolicy,
             now = nowClock(),
-            isAccessibilityAlive = false,
+            // An APK without the service could never lift the penalty, so it does not apply one.
+            isAccessibilityAlive = !accessibilityServiceShipped() || accessibilityLiveness(),
             installedPackages = effectivePackages,
             paired = pairedKeyStore.isPaired(),
         )
