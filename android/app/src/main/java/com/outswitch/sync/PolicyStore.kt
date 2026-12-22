@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
@@ -29,11 +30,19 @@ class PolicyStore(private val policyFile: File) {
             TRACKED_TARGETS_FILE_NAME,
         )
 
+    /** True even when [load] returns null because the stored policy cannot be read. */
+    fun hasStoredPolicy(): Boolean = policyFile.exists()
+
+    /** Null when nothing is stored, or when it cannot be read or parsed; see [hasStoredPolicy]. */
     fun load(): StoredPolicy? {
         synchronized(storeLock) {
             if (!policyFile.isFile) return null
-            val raw = policyFile.readText(Charsets.UTF_8)
-            val parsed = PolicyValidator.parseAndValidate(raw)
+            val raw = try {
+                policyFile.readText(Charsets.UTF_8)
+            } catch (_: IOException) {
+                return null
+            }
+            val parsed = PolicyValidator.parseAndValidate(raw, capUrlLists = false)
             if (parsed !is PolicyParseResult.Valid) return null
             val hash = Hashing.sha256Hex(raw.toByteArray(Charsets.UTF_8))
             return StoredPolicy(

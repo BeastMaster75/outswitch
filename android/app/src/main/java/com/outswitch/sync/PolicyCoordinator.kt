@@ -3,8 +3,11 @@ package com.outswitch.sync
 import com.outswitch.crypto.CanonicalJson
 import com.outswitch.dpm.PairedKeyStore
 import com.outswitch.policy.DevicePolicyGateway
+import com.outswitch.policy.DiffClassification
 import com.outswitch.policy.InstalledPackagesProvider
 import com.outswitch.policy.Policy
+import com.outswitch.policy.PolicyClassifier
+import com.outswitch.policy.PolicyDiffResult
 import com.outswitch.policy.PolicyParseResult
 import com.outswitch.policy.PolicyReconciler
 import com.outswitch.policy.PolicyValidator
@@ -13,6 +16,11 @@ import java.time.Instant
 sealed interface ApplyOutcome {
     data class Applied(val policyHash: String) : ApplyOutcome
     data class Invalid(val error: String, val field: String) : ApplyOutcome
+}
+
+sealed interface DiffOutcome {
+    data class Classified(val result: PolicyDiffResult) : DiffOutcome
+    data class Invalid(val error: String, val field: String) : DiffOutcome
 }
 
 data class StatusSnapshot(
@@ -59,6 +67,24 @@ class PolicyCoordinator(
             persistCurrentlyHiddenTargets(explicitTargets)
             return ApplyOutcome.Applied(policyHash)
         }
+    }
+
+    fun diffPolicy(rawJson: String): DiffOutcome {
+        val parsed = PolicyValidator.parseAndValidate(rawJson)
+        if (parsed !is PolicyParseResult.Valid) {
+            val invalid = parsed as PolicyParseResult.Invalid
+            return DiffOutcome.Invalid(invalid.error, invalid.field)
+        }
+
+        val activePolicy = synchronized(lock) {
+            val stored = policyStore.load()
+            if (stored == null && policyStore.hasStoredPolicy()) {
+                // Nothing to compare with, so the proposal cannot be shown to be as strict.
+                return DiffOutcome.Classified(PolicyDiffResult(DiffClassification.LOOSEN_REQUIRED, emptyList()))
+            }
+            stored?.policy
+        }
+        return DiffOutcome.Classified(PolicyClassifier.classify(activePolicy, parsed.policy))
     }
 
     fun reconcileCurrent() {
