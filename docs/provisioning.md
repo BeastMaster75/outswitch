@@ -49,6 +49,12 @@ Alternatively, run `outswitch pair --print` on the desktop and paste the Base64 
 - **App Info -> outswitch -> Autostart** (ON, Xiaomi)
 - **App Info -> outswitch -> Battery saver -> No restrictions** (prevents MIUI from killing the Accessibility Service and deferring alarms/WorkManager)
 - **Alarms & reminders -> outswitch** (ON). Android 14+ does not pre-grant `SCHEDULE_EXACT_ALARM`; without it, schedule boundaries (v0.2+) only land on the 15-minute periodic reconcile. The app checks `AlarmManager.canScheduleExactAlarms()` and shows this in `/v1/status` (v0.2+).
+- **Accessibility Service** (ON). Enable in **Settings -> Accessibility -> Downloaded apps -> outswitch**, or via ADB on the `testOnly` phone (note: `settings put` replaces any other enabled accessibility services):
+  ```bash
+  adb shell settings put secure enabled_accessibility_services com.outswitch/com.outswitch.accessibility.OutswitchAccessibilityService
+  adb shell settings put secure accessibility_enabled 1
+  adb shell dumpsys accessibility | grep -i outswitch
+  ```
 
 ### 5. Sign back in
 

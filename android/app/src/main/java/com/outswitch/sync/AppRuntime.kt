@@ -8,6 +8,7 @@ import com.outswitch.accessibility.AndroidAccessibilityLivenessProbe
 import com.outswitch.accessibility.FileHeartbeatStore
 import com.outswitch.dpm.PairedKeyStore
 import com.outswitch.policy.AndroidInstalledPackagesProvider
+import com.outswitch.policy.AndroidQuarantineDetector
 import com.outswitch.policy.DevicePolicyGatewayImpl
 import io.ktor.server.cio.CIO
 import io.ktor.server.cio.CIOApplicationEngine
@@ -43,6 +44,7 @@ object AppRuntime {
                     FileHeartbeatStore.forFilesDir(appContext.filesDir),
                 ),
                 accessibilityServiceShipped = AccessibilityServicePresence(appContext),
+                quarantineDetector = AndroidQuarantineDetector(appContext.packageManager),
             )
             coordinator = created
             return created

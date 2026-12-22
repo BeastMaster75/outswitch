@@ -63,6 +63,7 @@ class PolicyDiffRouteTest {
             nowClock = { Instant.ofEpochSecond(epochClock.get()) },
             accessibilityLiveness = { false },
             accessibilityServiceShipped = { false },
+            quarantineDetector = FakeQuarantineDetector(),
         )
     }
 

@@ -1,6 +1,7 @@
 package com.outswitch.policy
 
 import android.os.UserManager
+import com.outswitch.sync.FakeQuarantineDetector
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,6 +17,8 @@ class PolicyReconcilerTest {
         hiddenPackages: List<String> = listOf("com.zhiliaoapp.musically", "org.mozilla.firefox"),
         userRestrictions: List<String> = listOf(UserManager.DISALLOW_CONFIG_TETHERING),
         accessibilityModules: List<String> = listOf("instagram_reels"),
+        allowedBrowsers: List<String> = listOf("com.android.chrome"),
+        allowedVpns: List<String> = listOf("com.tailscale.ipn"),
     ): Policy = Policy(
         meta = PolicyMeta(schemaVersion = 1),
         friction = FrictionConfig(
@@ -28,8 +31,8 @@ class PolicyReconcilerTest {
         ),
         baseline = BaselineConfig(
             privateDnsHost = dnsHost,
-            allowedBrowsers = listOf("com.android.chrome"),
-            allowedVpns = listOf("com.tailscale.ipn"),
+            allowedBrowsers = allowedBrowsers,
+            allowedVpns = allowedVpns,
             hiddenPackages = hiddenPackages,
             userRestrictions = userRestrictions,
             accessibilityModules = accessibilityModules,
@@ -48,7 +51,7 @@ class PolicyReconcilerTest {
     @Test
     fun `unpaired applies only self-defense`() {
         val gateway = FakeDevicePolicyGateway()
-        val reconciler = PolicyReconciler(gateway)
+        val reconciler = PolicyReconciler(gateway, FakeQuarantineDetector())
 
         reconciler.reconcile(
             activePolicy = null,
@@ -75,7 +78,7 @@ class PolicyReconcilerTest {
     @Test
     fun `paired without policy applies self-defense and restriction floor only`() {
         val gateway = FakeDevicePolicyGateway()
-        val reconciler = PolicyReconciler(gateway)
+        val reconciler = PolicyReconciler(gateway, FakeQuarantineDetector())
 
         reconciler.reconcile(
             activePolicy = null,
@@ -97,7 +100,7 @@ class PolicyReconcilerTest {
     @Test
     fun `full policy applies all exact values including Chrome JSON string arrays`() {
         val gateway = FakeDevicePolicyGateway()
-        val reconciler = PolicyReconciler(gateway)
+        val reconciler = PolicyReconciler(gateway, FakeQuarantineDetector())
         val policy = samplePolicy()
 
         reconciler.reconcile(
@@ -138,7 +141,7 @@ class PolicyReconcilerTest {
     @Test
     fun `second run on unchanged state makes zero mutator calls`() {
         val gateway = FakeDevicePolicyGateway()
-        val reconciler = PolicyReconciler(gateway)
+        val reconciler = PolicyReconciler(gateway, FakeQuarantineDetector())
         val policy = samplePolicy()
         val installed = setOf(
             "com.outswitch",
@@ -158,7 +161,7 @@ class PolicyReconcilerTest {
     @Test
     fun `removing a package from hidden_packages unhides it`() {
         val gateway = FakeDevicePolicyGateway()
-        val reconciler = PolicyReconciler(gateway)
+        val reconciler = PolicyReconciler(gateway, FakeQuarantineDetector())
         val installed = setOf("com.outswitch", "com.android.chrome", "com.zhiliaoapp.musically", "org.mozilla.firefox")
 
         reconciler.reconcile(
@@ -187,7 +190,7 @@ class PolicyReconcilerTest {
     @Test
     fun `removing an extra restriction clears it but never clears a floor restriction`() {
         val gateway = FakeDevicePolicyGateway()
-        val reconciler = PolicyReconciler(gateway)
+        val reconciler = PolicyReconciler(gateway, FakeQuarantineDetector())
         val installed = setOf("com.outswitch", "com.android.chrome")
 
         reconciler.reconcile(
@@ -221,7 +224,7 @@ class PolicyReconcilerTest {
     @Test
     fun `uninstalled package in hidden_packages is not touched then hidden after it appears`() {
         val gateway = FakeDevicePolicyGateway()
-        val reconciler = PolicyReconciler(gateway)
+        val reconciler = PolicyReconciler(gateway, FakeQuarantineDetector())
         val policy = samplePolicy(hiddenPackages = listOf("com.zhiliaoapp.musically"))
 
         reconciler.reconcile(
@@ -249,7 +252,7 @@ class PolicyReconcilerTest {
     @Test
     fun `never hides com_outswitch even if listed in hidden_packages`() {
         val gateway = FakeDevicePolicyGateway()
-        val reconciler = PolicyReconciler(gateway)
+        val reconciler = PolicyReconciler(gateway, FakeQuarantineDetector())
         val policy = samplePolicy(hiddenPackages = listOf("com.outswitch", "com.zhiliaoapp.musically"))
 
         reconciler.reconcile(
@@ -267,7 +270,7 @@ class PolicyReconcilerTest {
     @Test
     fun `unpaired ignores activePolicy and applies only self-defense`() {
         val gateway = FakeDevicePolicyGateway()
-        val reconciler = PolicyReconciler(gateway)
+        val reconciler = PolicyReconciler(gateway, FakeQuarantineDetector())
 
         reconciler.reconcile(
             samplePolicy(),
@@ -284,9 +287,225 @@ class PolicyReconcilerTest {
     }
 
     @Test
+    fun `non-allowlisted browser is hidden and allowlisted browser stays visible`() {
+        val gateway = FakeDevicePolicyGateway()
+        val detector = FakeQuarantineDetector(
+            browsers = setOf("org.mozilla.firefox", "com.android.chrome"),
+        )
+        val reconciler = PolicyReconciler(gateway, detector)
+        // com.android.chrome is allowlisted but currently hidden: quarantine must unhide it.
+        gateway.setApplicationHidden("com.android.chrome", true)
+        gateway.mutatorCalls.clear()
+
+        reconciler.reconcile(
+            samplePolicy(hiddenPackages = emptyList()),
+            now,
+            false,
+            installedPackages = setOf("com.outswitch", "com.android.chrome", "org.mozilla.firefox"),
+            paired = true,
+        )
+
+        assertTrue(gateway.isApplicationHidden("org.mozilla.firefox"))
+        assertFalse(gateway.isApplicationHidden("com.android.chrome"))
+    }
+
+    @Test
+    fun `non-allowlisted vpn is hidden and allowlisted vpn stays visible`() {
+        val gateway = FakeDevicePolicyGateway()
+        val detector = FakeQuarantineDetector(vpns = setOf("com.some.vpn", "com.tailscale.ipn"))
+        val reconciler = PolicyReconciler(gateway, detector)
+
+        reconciler.reconcile(
+            samplePolicy(hiddenPackages = emptyList()),
+            now,
+            false,
+            installedPackages = setOf("com.outswitch", "com.some.vpn", "com.tailscale.ipn"),
+            paired = true,
+        )
+
+        assertTrue(gateway.isApplicationHidden("com.some.vpn"))
+        assertFalse(gateway.isApplicationHidden("com.tailscale.ipn"))
+    }
+
+    @Test
+    fun `com_outswitch detected as browser and vpn is never hidden`() {
+        val gateway = FakeDevicePolicyGateway()
+        val detector = FakeQuarantineDetector(
+            browsers = setOf("com.outswitch"),
+            vpns = setOf("com.outswitch"),
+        )
+        val reconciler = PolicyReconciler(gateway, detector)
+
+        reconciler.reconcile(
+            samplePolicy(hiddenPackages = listOf("com.outswitch")),
+            now,
+            false,
+            installedPackages = setOf("com.outswitch", "com.android.chrome"),
+            paired = true,
+        )
+
+        assertFalse(gateway.isApplicationHidden("com.outswitch"))
+    }
+
+    @Test
+    fun `package in hidden_packages stays hidden even when allowlisted as browser`() {
+        val gateway = FakeDevicePolicyGateway()
+        val detector = FakeQuarantineDetector(browsers = setOf("org.mozilla.firefox"))
+        val reconciler = PolicyReconciler(gateway, detector)
+
+        reconciler.reconcile(
+            samplePolicy(
+                hiddenPackages = listOf("org.mozilla.firefox"),
+                allowedBrowsers = listOf("org.mozilla.firefox"),
+            ),
+            now,
+            false,
+            installedPackages = setOf("com.outswitch", "org.mozilla.firefox"),
+            paired = true,
+        )
+
+        assertTrue(gateway.isApplicationHidden("org.mozilla.firefox"))
+    }
+
+    @Test
+    fun `package that is both browser and vpn is hidden unless allowlisted as both`() {
+        val gateway = FakeDevicePolicyGateway()
+        val detector = FakeQuarantineDetector(
+            browsers = setOf("com.hybrid.app"),
+            vpns = setOf("com.hybrid.app"),
+        )
+        val reconciler = PolicyReconciler(gateway, detector)
+        val installed = setOf("com.outswitch", "com.hybrid.app")
+
+        reconciler.reconcile(
+            samplePolicy(
+                hiddenPackages = emptyList(),
+                allowedBrowsers = listOf("com.hybrid.app"),
+                allowedVpns = emptyList(),
+            ),
+            now,
+            false,
+            installed,
+            paired = true,
+        )
+        assertTrue(gateway.isApplicationHidden("com.hybrid.app"))
+
+        gateway.mutatorCalls.clear()
+        reconciler.reconcile(
+            samplePolicy(
+                hiddenPackages = emptyList(),
+                allowedBrowsers = listOf("com.hybrid.app"),
+                allowedVpns = listOf("com.hybrid.app"),
+            ),
+            now,
+            false,
+            installed,
+            paired = true,
+        )
+        assertFalse(gateway.isApplicationHidden("com.hybrid.app"))
+    }
+
+    @Test
+    fun `adding a quarantined browser to allowed_browsers unhides it on the next reconcile`() {
+        val gateway = FakeDevicePolicyGateway()
+        val detector = FakeQuarantineDetector(browsers = setOf("org.mozilla.firefox"))
+        val reconciler = PolicyReconciler(gateway, detector)
+        val installed = setOf("com.outswitch", "com.android.chrome", "org.mozilla.firefox")
+
+        reconciler.reconcile(
+            samplePolicy(hiddenPackages = emptyList()),
+            now,
+            false,
+            installed,
+            paired = true,
+        )
+        assertTrue(gateway.isApplicationHidden("org.mozilla.firefox"))
+
+        gateway.mutatorCalls.clear()
+        reconciler.reconcile(
+            samplePolicy(
+                hiddenPackages = emptyList(),
+                allowedBrowsers = listOf("com.android.chrome", "org.mozilla.firefox"),
+            ),
+            now,
+            false,
+            installed,
+            paired = true,
+        )
+        assertFalse(gateway.isApplicationHidden("org.mozilla.firefox"))
+        assertEquals(listOf("setApplicationHidden:org.mozilla.firefox:false"), gateway.mutatorCalls)
+    }
+
+    @Test
+    fun `unpaired or paired without policy performs no quarantine mutations`() {
+        val gateway = FakeDevicePolicyGateway()
+        val detector = FakeQuarantineDetector(
+            browsers = setOf("org.mozilla.firefox"),
+            vpns = setOf("com.some.vpn"),
+        )
+        val reconciler = PolicyReconciler(gateway, detector)
+        val installed = setOf("com.outswitch", "org.mozilla.firefox", "com.some.vpn")
+
+        reconciler.reconcile(
+            samplePolicy(hiddenPackages = emptyList()),
+            now,
+            false,
+            installed,
+            paired = false,
+        )
+        assertFalse(gateway.mutatorCalls.any { it.startsWith("setApplicationHidden") })
+
+        reconciler.reconcile(null, now, false, installed, paired = true)
+        assertFalse(gateway.mutatorCalls.any { it.startsWith("setApplicationHidden") })
+        assertFalse(gateway.isApplicationHidden("org.mozilla.firefox"))
+        assertFalse(gateway.isApplicationHidden("com.some.vpn"))
+    }
+
+    @Test
+    fun `second reconcile with quarantine active makes zero mutator calls`() {
+        val gateway = FakeDevicePolicyGateway()
+        val detector = FakeQuarantineDetector(
+            browsers = setOf("org.mozilla.firefox"),
+            vpns = setOf("com.some.vpn"),
+        )
+        val reconciler = PolicyReconciler(gateway, detector)
+        val installed = setOf(
+            "com.outswitch",
+            "com.android.chrome",
+            "org.mozilla.firefox",
+            "com.some.vpn",
+        )
+
+        reconciler.reconcile(samplePolicy(hiddenPackages = emptyList()), now, false, installed, paired = true)
+        assertTrue(gateway.isApplicationHidden("org.mozilla.firefox"))
+        assertTrue(gateway.isApplicationHidden("com.some.vpn"))
+
+        gateway.mutatorCalls.clear()
+        reconciler.reconcile(samplePolicy(hiddenPackages = emptyList()), now, false, installed, paired = true)
+        assertEquals(emptyList<String>(), gateway.mutatorCalls)
+    }
+
+    @Test
+    fun `detected package missing from installed inventory is still considered`() {
+        val gateway = FakeDevicePolicyGateway()
+        val detector = FakeQuarantineDetector(browsers = setOf("org.mozilla.firefox"))
+        val reconciler = PolicyReconciler(gateway, detector)
+
+        reconciler.reconcile(
+            samplePolicy(hiddenPackages = emptyList()),
+            now,
+            false,
+            installedPackages = setOf("com.outswitch", "com.android.chrome"),
+            paired = true,
+        )
+
+        assertTrue(gateway.isApplicationHidden("org.mozilla.firefox"))
+    }
+
+    @Test
     fun `not alive with both modules suspends both installed guarded apps`() {
         val gateway = FakeDevicePolicyGateway()
-        val reconciler = PolicyReconciler(gateway)
+        val reconciler = PolicyReconciler(gateway, FakeQuarantineDetector())
         val installed = setOf(
             "com.outswitch",
             "com.android.chrome",
@@ -314,7 +533,7 @@ class PolicyReconcilerTest {
     @Test
     fun `alive suspends nothing and unsuspends previously suspended guarded apps`() {
         val gateway = FakeDevicePolicyGateway()
-        val reconciler = PolicyReconciler(gateway)
+        val reconciler = PolicyReconciler(gateway, FakeQuarantineDetector())
         val installed = setOf(
             "com.outswitch",
             "com.android.chrome",
@@ -347,7 +566,7 @@ class PolicyReconcilerTest {
     @Test
     fun `removing a module unsuspends its app while accessibility is dead`() {
         val gateway = FakeDevicePolicyGateway()
-        val reconciler = PolicyReconciler(gateway)
+        val reconciler = PolicyReconciler(gateway, FakeQuarantineDetector())
         val installed = setOf(
             "com.outswitch",
             "com.android.chrome",
@@ -388,7 +607,7 @@ class PolicyReconcilerTest {
     @Test
     fun `empty accessibility_modules suspends nothing`() {
         val gateway = FakeDevicePolicyGateway()
-        val reconciler = PolicyReconciler(gateway)
+        val reconciler = PolicyReconciler(gateway, FakeQuarantineDetector())
         val installed = setOf(
             "com.outswitch",
             "com.android.chrome",
@@ -412,7 +631,7 @@ class PolicyReconcilerTest {
     @Test
     fun `guarded app not installed is untouched`() {
         val gateway = FakeDevicePolicyGateway()
-        val reconciler = PolicyReconciler(gateway)
+        val reconciler = PolicyReconciler(gateway, FakeQuarantineDetector())
         val installed = setOf(
             "com.outswitch",
             "com.android.chrome",
@@ -439,7 +658,7 @@ class PolicyReconcilerTest {
     @Test
     fun `unpaired or no policy makes zero suspend calls`() {
         val gateway = FakeDevicePolicyGateway()
-        val reconciler = PolicyReconciler(gateway)
+        val reconciler = PolicyReconciler(gateway, FakeQuarantineDetector())
         val installed = setOf(
             "com.outswitch",
             "com.android.chrome",
@@ -473,7 +692,7 @@ class PolicyReconcilerTest {
     @Test
     fun `repeated reconcile with unchanged penalty state makes zero mutator calls`() {
         val gateway = FakeDevicePolicyGateway()
-        val reconciler = PolicyReconciler(gateway)
+        val reconciler = PolicyReconciler(gateway, FakeQuarantineDetector())
         val installed = setOf(
             "com.outswitch",
             "com.android.chrome",

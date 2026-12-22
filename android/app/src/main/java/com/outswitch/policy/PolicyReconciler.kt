@@ -8,7 +8,10 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.Instant
 
-class PolicyReconciler(private val gateway: DevicePolicyGateway) {
+class PolicyReconciler(
+    private val gateway: DevicePolicyGateway,
+    private val quarantineDetector: QuarantineDetector,
+) {
     /** Returns `false` when Android could not set Private DNS (e.g. host unreachable); everything else is applied. */
     fun reconcile(
         activePolicy: Policy?,
@@ -28,7 +31,12 @@ class PolicyReconciler(private val gateway: DevicePolicyGateway) {
         if (activePolicy == null) return true
 
         val dnsApplied = reconcilePrivateDns(activePolicy.baseline.privateDnsHost)
-        reconcileHiddenPackages(activePolicy.baseline.hiddenPackages, installedPackages)
+        reconcileHiddenPackages(
+            hiddenPackages = activePolicy.baseline.hiddenPackages,
+            allowedBrowsers = activePolicy.baseline.allowedBrowsers,
+            allowedVpns = activePolicy.baseline.allowedVpns,
+            installedPackages = installedPackages,
+        )
         reconcileAccessibilityPenalty(
             accessibilityModules = activePolicy.baseline.accessibilityModules,
             isAccessibilityAlive = isAccessibilityAlive,
@@ -84,9 +92,19 @@ class PolicyReconciler(private val gateway: DevicePolicyGateway) {
             DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR
     }
 
-    private fun reconcileHiddenPackages(hiddenPackages: List<String>, installedPackages: Set<String>) {
-        val desiredHidden = hiddenPackages.toSet() - OUTSWITCH_PACKAGE
-        for (pkg in installedPackages) {
+    private fun reconcileHiddenPackages(
+        hiddenPackages: List<String>,
+        allowedBrowsers: List<String>,
+        allowedVpns: List<String>,
+        installedPackages: Set<String>,
+    ) {
+        val browsers = quarantineDetector.browsers()
+        val vpns = quarantineDetector.vpns()
+        // A package that is both a browser and a VPN is hidden unless it is allowlisted as both (§4).
+        val quarantined = (browsers - allowedBrowsers.toSet()) + (vpns - allowedVpns.toSet())
+        // The allowlists only exempt from quarantine: hidden_packages always wins (§4).
+        val desiredHidden = (hiddenPackages.toSet() + quarantined) - OUTSWITCH_PACKAGE
+        for (pkg in installedPackages + browsers + vpns) {
             val shouldHide = pkg in desiredHidden
             if (gateway.isApplicationHidden(pkg) != shouldHide) {
                 gateway.setApplicationHidden(pkg, shouldHide)

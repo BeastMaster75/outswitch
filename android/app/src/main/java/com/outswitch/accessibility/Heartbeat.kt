@@ -1,9 +1,14 @@
 package com.outswitch.accessibility
 
+import android.content.Context
+import android.provider.Settings
 import java.io.File
 
 /** One liveness heartbeat: `SystemClock.uptimeMillis()` and `Settings.Global.BOOT_COUNT` when written. */
 data class Heartbeat(val uptimeMs: Long, val bootCount: Int)
+
+internal fun currentBootCount(context: Context): Int =
+    Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
 
 interface HeartbeatStore {
     fun read(): Heartbeat?

@@ -90,6 +90,7 @@ class SyncServerAuthAndRoutesTest {
             installedPackagesProvider = InstalledPackagesProvider { installed },
             accessibilityLiveness = { accessibilityAlive },
             accessibilityServiceShipped = { accessibilityServiceShipped },
+            quarantineDetector = FakeQuarantineDetector(),
             nowClock = { Instant.ofEpochSecond(epochClock.get()) },
         )
     }
@@ -825,6 +826,7 @@ class SyncServerAuthAndRoutesTest {
             installedPackagesProvider = InstalledPackagesProvider { pmVisible },
             accessibilityLiveness = { true },
             accessibilityServiceShipped = { true },
+            quarantineDetector = FakeQuarantineDetector(),
         )
         assertEquals(1, restartedCoordinator.readStatus().hiddenCount)
 
@@ -872,6 +874,7 @@ class SyncServerAuthAndRoutesTest {
             installedPackagesProvider = InstalledPackagesProvider { pmVisible },
             accessibilityLiveness = { true },
             accessibilityServiceShipped = { true },
+            quarantineDetector = FakeQuarantineDetector(),
         )
         restartedCoordinator.reconcileCurrent()
         assertFalse(harness.gateway.isApplicationHidden("com.nonlaunchable.app"))
