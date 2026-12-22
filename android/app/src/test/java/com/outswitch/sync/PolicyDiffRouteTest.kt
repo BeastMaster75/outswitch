@@ -22,6 +22,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -316,5 +317,34 @@ class PolicyDiffRouteTest {
                 outcome,
             )
         }
+    }
+
+    @Test
+    fun `policy diff asks for an unlock when reading the stored policy fails`() {
+        val harness = Harness(tempFolder.root)
+        val policyFile = File(tempFolder.root, PolicyStore.POLICY_FILE_NAME)
+        policyFile.writeText(SyncTestFixtures.exampleConfigJson())
+        assumeTrue(policyFile.setReadable(false, false) && !policyFile.canRead())
+
+        assertEquals(
+            DiffOutcome.Classified(PolicyDiffResult(DiffClassification.LOOSEN_REQUIRED, emptyList())),
+            harness.coordinator.diffPolicy(SyncTestFixtures.exampleConfigJson()),
+        )
+    }
+
+    @Test
+    fun `a stored policy over the URL cap still loads and only new proposals are refused`() {
+        val harness = Harness(tempFolder.root)
+        val example = SyncTestFixtures.exampleConfigJson()
+        val urls = (0..1000).joinToString(",") { "\"u$it.example\"" }
+        val oversized = example.replace(Regex("\"url_blocklist\":\\[[^]]*]"), "\"url_blocklist\":[$urls]")
+        val store = PolicyStore.forFilesDir(tempFolder.root)
+        store.saveCanonical(oversized)
+
+        assertEquals(1001, store.load()?.policy?.baseline?.chrome?.urlBlocklist?.size)
+        assertEquals(
+            DiffOutcome.Invalid("too_many_entries", "baseline.chrome.url_blocklist"),
+            harness.coordinator.diffPolicy(oversized),
+        )
     }
 }

@@ -39,16 +39,17 @@ object PolicyValidator {
         return hour * 60 + minute
     }
 
-    fun parseAndValidate(rawJson: String): PolicyParseResult {
+    /** Pass [capUrlLists] = false only for the stored policy, so a policy saved before the cap stays enforced. */
+    fun parseAndValidate(rawJson: String, capUrlLists: Boolean = true): PolicyParseResult {
         val parsed = Policy.parse(rawJson)
         if (parsed !is PolicyParseResult.Valid) return parsed
-        return when (val result = validate(parsed.policy)) {
+        return when (val result = validate(parsed.policy, capUrlLists)) {
             ValidationResult.Valid -> parsed
             is ValidationResult.Invalid -> PolicyParseResult.Invalid(result.error, result.field)
         }
     }
 
-    fun validate(policy: Policy): ValidationResult {
+    fun validate(policy: Policy, capUrlLists: Boolean = true): ValidationResult {
         if (policy.meta.schemaVersion != 1) {
             return ValidationResult.Invalid("unsupported_schema_version", "meta.schema_version")
         }
@@ -66,7 +67,7 @@ object PolicyValidator {
             validateSchedule(schedule, "schedules[$index]")?.let { return it }
         }
 
-        validateUrlListSizes(policy)?.let { return it }
+        if (capUrlLists) validateUrlListSizes(policy)?.let { return it }
 
         return ValidationResult.Valid
     }
@@ -80,7 +81,7 @@ object PolicyValidator {
         if (blocked > MAX_URL_ENTRIES) {
             return ValidationResult.Invalid("too_many_entries", "baseline.chrome.url_blocklist")
         }
-        // Every schedule counts, because any of them may be active together.
+        // Every schedule counts, even if some never overlap: simpler, and it can only refuse too much.
         policy.schedules.forEachIndexed { index, schedule ->
             blocked += schedule.extraUrlBlocklist.size
             if (blocked > MAX_URL_ENTRIES) {

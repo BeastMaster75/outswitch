@@ -36,7 +36,7 @@ class PolicyStore(private val policyFile: File) {
         synchronized(storeLock) {
             if (!policyFile.isFile) return null
             val raw = policyFile.readText(Charsets.UTF_8)
-            val parsed = PolicyValidator.parseAndValidate(raw)
+            val parsed = PolicyValidator.parseAndValidate(raw, capUrlLists = false)
             if (parsed !is PolicyParseResult.Valid) return null
             val hash = Hashing.sha256Hex(raw.toByteArray(Charsets.UTF_8))
             return StoredPolicy(

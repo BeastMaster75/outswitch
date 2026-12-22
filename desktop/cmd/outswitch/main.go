@@ -198,10 +198,13 @@ func cmdDiff(svc *core.Service, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(stdout, "classification: %s\n", result.Classification)
-	if len(result.WeakenedFields) == 0 {
-		fmt.Fprintln(stdout, "weakened_fields: none")
-	} else {
+	switch {
+	case len(result.WeakenedFields) > 0:
 		fmt.Fprintf(stdout, "weakened_fields: %s\n", strings.Join(result.WeakenedFields, ", "))
+	case result.Classification == "LOOSEN_REQUIRED":
+		fmt.Fprintln(stdout, "weakened_fields: unknown (the phone cannot read its stored policy)")
+	default:
+		fmt.Fprintln(stdout, "weakened_fields: none")
 	}
 	return nil
 }

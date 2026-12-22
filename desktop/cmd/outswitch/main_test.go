@@ -203,6 +203,11 @@ func TestCmdDiffPrintsClassificationAndWeakenedFields(t *testing.T) {
 			wantOut: []string{"classification: NOOP", "weakened_fields: none"},
 		},
 		{
+			name:    "unreadable stored policy",
+			body:    `{"classification":"LOOSEN_REQUIRED","weakened_fields":[]}`,
+			wantOut: []string{"classification: LOOSEN_REQUIRED", "weakened_fields: unknown (the phone cannot read its stored policy)"},
+		},
+		{
 			name:    "loosen",
 			body:    `{"classification":"LOOSEN_REQUIRED","weakened_fields":["baseline.hidden_packages","schedules"]}`,
 			wantOut: []string{"classification: LOOSEN_REQUIRED", "baseline.hidden_packages", "schedules"},
