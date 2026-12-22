@@ -100,4 +100,47 @@ class SyncServerLifecycleTest {
 
         assertEquals(listOf("reuse:a", "stop:a"), events.toList())
     }
+
+    @Test
+    fun `idle stop queued behind a start keeps the server that start renewed`() = runBlocking {
+        val lifecycle = lifecycle()
+        val scope = CoroutineScope(Dispatchers.IO)
+        val fired = CountDownLatch(1)
+        val watchdog = IdleWatchdog(timeoutMs = 200, scope = scope, onTimeout = { fired.countDown() })
+        lifecycle.start { "a" }
+        watchdog.start()
+        assertTrue(fired.await(5, TimeUnit.SECONDS))
+
+        mutex.lock()
+        val renew = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            lifecycle.start(onAlreadyRunning = { events += "renew:$it"; watchdog.start() }) { "b" }
+        }
+        val idleStop = scope.async(start = CoroutineStart.UNDISPATCHED) {
+            lifecycle.stop(onlyIf = { !watchdog.isRunning })
+        }
+        mutex.unlock()
+        renew.join()
+
+        assertEquals(null, idleStop.await())
+        assertEquals(listOf("renew:a"), events.toList())
+        watchdog.stop()
+    }
+
+    @Test
+    fun `idle stop queued ahead of a start stops the expired server and the start makes a new one`() = runBlocking {
+        val lifecycle = lifecycle()
+        val scope = CoroutineScope(Dispatchers.IO)
+        lifecycle.start { "a" }
+
+        mutex.lock()
+        val idleStop = scope.async(start = CoroutineStart.UNDISPATCHED) { lifecycle.stop(onlyIf = { true }) }
+        val start = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            lifecycle.start { "b".also { events += "start:$it" } }
+        }
+        mutex.unlock()
+        start.join()
+
+        assertEquals("a", idleStop.await())
+        assertEquals(listOf("stop:a", "start:b"), events.toList())
+    }
 }

@@ -32,7 +32,14 @@ class SyncServerLifecycle<S : Any>(
         }
     }
 
-    suspend fun stop() = inOrder { stopLocked() }
+    /** Stops the running server if [onlyIf] still holds once the lock is ours. Returns the stopped server. */
+    suspend fun stop(onlyIf: (S) -> Boolean = { true }): S? = inOrder {
+        server?.takeIf(onlyIf)?.also {
+            server = null
+            stopServer(it)
+            onStopped()
+        }
+    }
 
     /** Stops the server for good, without blocking. Survives cancellation of the service's own scope. */
     fun close(): Job {
@@ -44,12 +51,5 @@ class SyncServerLifecycle<S : Any>(
      * Queues for the lock on the caller's thread and moves to [dispatcher] only once it is held, so
      * callers that launch with [CoroutineStart.UNDISPATCHED] run in exactly the order they called.
      */
-    private suspend fun inOrder(block: () -> Unit) = mutex.withLock { withContext(dispatcher) { block() } }
-
-    private fun stopLocked() {
-        val current = server ?: return
-        server = null
-        stopServer(current)
-        onStopped()
-    }
+    private suspend fun <T> inOrder(block: () -> T): T = mutex.withLock { withContext(dispatcher) { block() } }
 }
