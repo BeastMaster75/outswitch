@@ -320,7 +320,7 @@ class PolicyDiffRouteTest {
     }
 
     @Test
-    fun `policy diff asks for an unlock when reading the stored policy fails`() {
+    fun `a stored policy that fails to read asks for an unlock and does not block apply or status`() {
         val harness = Harness(tempFolder.root)
         val policyFile = File(tempFolder.root, PolicyStore.POLICY_FILE_NAME)
         policyFile.writeText(SyncTestFixtures.exampleConfigJson())
@@ -329,6 +329,31 @@ class PolicyDiffRouteTest {
         assertEquals(
             DiffOutcome.Classified(PolicyDiffResult(DiffClassification.LOOSEN_REQUIRED, emptyList())),
             harness.coordinator.diffPolicy(SyncTestFixtures.exampleConfigJson()),
+        )
+        assertEquals("", harness.coordinator.readStatus().policyHash)
+        assertTrue(harness.coordinator.applyPolicy(SyncTestFixtures.exampleConfigJson()) is ApplyOutcome.Applied)
+        assertTrue(harness.coordinator.readStatus().policyHash.isNotEmpty())
+    }
+
+    @Test
+    fun `allowing a URL that Chrome ignored in an oversized stored list is a loosening`() {
+        val harness = Harness(tempFolder.root)
+        fun withAllowlist(urls: List<String>) = SyncTestFixtures.exampleConfigJson().replace(
+            Regex("\"url_allowlist\":\\[[^]]*]"),
+            "\"url_allowlist\":[${urls.joinToString(",") { "\"$it\"" }}]",
+        )
+        val urls = List(1001) { "u$it.example" }
+        PolicyStore.forFilesDir(tempFolder.root).saveCanonical(withAllowlist(urls))
+
+        assertEquals(
+            DiffOutcome.Classified(
+                PolicyDiffResult(DiffClassification.LOOSEN_REQUIRED, listOf("baseline.chrome.url_allowlist")),
+            ),
+            harness.coordinator.diffPolicy(withAllowlist(urls.takeLast(1))),
+        )
+        assertEquals(
+            DiffOutcome.Classified(PolicyDiffResult(DiffClassification.TIGHTEN_ONLY, emptyList())),
+            harness.coordinator.diffPolicy(withAllowlist(urls.take(1000))),
         )
     }
 

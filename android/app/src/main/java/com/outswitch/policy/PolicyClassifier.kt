@@ -104,7 +104,9 @@ object PolicyClassifier {
         if (oldChrome.dnsOverHttpsMode != newChrome.dnsOverHttpsMode) {
             weakened.add("baseline.chrome.dns_over_https_mode")
         }
-        if (hasAddedItem(oldChrome.urlAllowlist, newChrome.urlAllowlist)) {
+        // A policy stored before the cap may list more URLs than Chrome ever allowed.
+        val oldAllowed = oldChrome.urlAllowlist.take(PolicyValidator.MAX_URL_ENTRIES)
+        if (hasAddedItem(oldAllowed, newChrome.urlAllowlist)) {
             weakened.add("baseline.chrome.url_allowlist")
         }
     }

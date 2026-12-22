@@ -14,7 +14,7 @@ object PolicyValidator {
     )
 
     /** Chrome applies only this many entries of a URL list and ignores the rest. */
-    private const val MAX_URL_ENTRIES = 1000
+    internal const val MAX_URL_ENTRIES = 1000
 
     private val DAY_INDEX: Map<String, Int> = mapOf(
         "mon" to 0,

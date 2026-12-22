@@ -11,7 +11,6 @@ import com.outswitch.policy.PolicyDiffResult
 import com.outswitch.policy.PolicyParseResult
 import com.outswitch.policy.PolicyReconciler
 import com.outswitch.policy.PolicyValidator
-import java.io.IOException
 import java.time.Instant
 
 sealed interface ApplyOutcome {
@@ -78,11 +77,7 @@ class PolicyCoordinator(
         }
 
         val activePolicy = synchronized(lock) {
-            val stored = try {
-                policyStore.load()
-            } catch (_: IOException) {
-                null
-            }
+            val stored = policyStore.load()
             if (stored == null && policyStore.hasStoredPolicy()) {
                 // Nothing to compare with, so the proposal cannot be shown to be as strict.
                 return DiffOutcome.Classified(PolicyDiffResult(DiffClassification.LOOSEN_REQUIRED, emptyList()))
