@@ -76,6 +76,7 @@ class SyncServerAuthAndRoutesTest {
         )
         var installed: Set<String> = installedPackages
         var accessibilityAlive: Boolean = true
+        var accessibilityServiceShipped: Boolean = true
         val epochClock = AtomicLong(initialEpochSeconds)
         val monoClockMs = AtomicLong(1_000_000L)
         val nonceCache = NonceCache(clockMs = { monoClockMs.get() })
@@ -86,6 +87,7 @@ class SyncServerAuthAndRoutesTest {
             gateway = gateway,
             installedPackagesProvider = InstalledPackagesProvider { installed },
             accessibilityLiveness = { accessibilityAlive },
+            accessibilityServiceShipped = { accessibilityServiceShipped },
             nowClock = { Instant.ofEpochSecond(epochClock.get()) },
         )
     }
@@ -820,6 +822,7 @@ class SyncServerAuthAndRoutesTest {
             gateway = harness.gateway,
             installedPackagesProvider = InstalledPackagesProvider { pmVisible },
             accessibilityLiveness = { true },
+            accessibilityServiceShipped = { true },
         )
         assertEquals(1, restartedCoordinator.readStatus().hiddenCount)
 
@@ -866,6 +869,7 @@ class SyncServerAuthAndRoutesTest {
             gateway = harness.gateway,
             installedPackagesProvider = InstalledPackagesProvider { pmVisible },
             accessibilityLiveness = { true },
+            accessibilityServiceShipped = { true },
         )
         restartedCoordinator.reconcileCurrent()
         assertFalse(harness.gateway.isApplicationHidden("com.nonlaunchable.app"))
@@ -937,5 +941,33 @@ class SyncServerAuthAndRoutesTest {
         harness.coordinator.reconcileCurrent()
         assertFalse(harness.gateway.isPackageSuspended("com.instagram.android"))
         assertFalse(harness.gateway.isPackageSuspended("com.google.android.youtube"))
+    }
+
+    @Test
+    fun `default policy leaves guarded apps usable while the APK has no accessibility service`() {
+        val installed = setOf("com.outswitch", "com.android.chrome", "com.instagram.android", "com.google.android.youtube")
+        val harness = TestHarness(root = tempFolder.root, installedPackages = installed)
+        harness.accessibilityAlive = false
+        harness.accessibilityServiceShipped = false
+
+        assertTrue(harness.coordinator.applyPolicy(SyncTestFixtures.exampleConfigJson()) is ApplyOutcome.Applied)
+
+        assertEquals(emptySet<String>(), harness.gateway.suspendedPackageSet)
+        assertFalse(harness.coordinator.readStatus().accessibilityAlive)
+    }
+
+    @Test
+    fun `reconcileCurrent finishes a policy whose apply was interrupted after persisting`() {
+        val harness = TestHarness(root = tempFolder.root)
+        var mutationsLeft = 3
+        harness.gateway.onAnyMutator = { check(mutationsLeft-- > 0) { "process died" } }
+        assertTrue(runCatching { harness.coordinator.applyPolicy(SyncTestFixtures.exampleConfigJson()) }.isFailure)
+        assertEquals(null, harness.gateway.getGlobalPrivateDnsHost())
+
+        harness.gateway.onAnyMutator = null
+        harness.coordinator.reconcileCurrent()
+
+        assertEquals("family.adguard-dns.com", harness.gateway.getGlobalPrivateDnsHost())
+        assertTrue(harness.gateway.isApplicationHidden("org.mozilla.firefox"))
     }
 }

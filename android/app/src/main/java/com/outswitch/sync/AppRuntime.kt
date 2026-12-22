@@ -1,6 +1,8 @@
 package com.outswitch.sync
 
 import android.content.Context
+import android.util.Log
+import com.outswitch.accessibility.AccessibilityServicePresence
 import com.outswitch.accessibility.AndroidAccessibilityLivenessProbe
 import com.outswitch.accessibility.FileHeartbeatStore
 import com.outswitch.dpm.PairedKeyStore
@@ -39,10 +41,17 @@ object AppRuntime {
                     appContext,
                     FileHeartbeatStore.forFilesDir(appContext.filesDir),
                 ),
+                accessibilityServiceShipped = AccessibilityServicePresence(appContext),
             )
             coordinator = created
             return created
         }
+    }
+
+    /** Finishes a stored policy whose apply was cut short, for example by process death. */
+    fun recoverStoredPolicy(context: Context) {
+        runCatching { policyCoordinator(context).reconcileCurrent() }
+            .onFailure { Log.e("AppRuntime", "Could not re-apply the stored policy", it) }
     }
 
     fun createSyncServer(

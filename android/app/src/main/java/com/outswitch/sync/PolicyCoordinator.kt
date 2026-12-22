@@ -34,6 +34,7 @@ class PolicyCoordinator(
     private val gateway: DevicePolicyGateway,
     private val installedPackagesProvider: InstalledPackagesProvider,
     private val accessibilityLiveness: () -> Boolean,
+    private val accessibilityServiceShipped: () -> Boolean,
     private val reconciler: PolicyReconciler = PolicyReconciler(gateway),
     private val nowClock: () -> Instant = { Instant.now() },
 ) {
@@ -104,7 +105,8 @@ class PolicyCoordinator(
         reconciler.reconcile(
             activePolicy = activePolicy,
             now = nowClock(),
-            isAccessibilityAlive = accessibilityLiveness(),
+            // An APK without the service could never lift the penalty, so it does not apply one.
+            isAccessibilityAlive = !accessibilityServiceShipped() || accessibilityLiveness(),
             installedPackages = effectivePackages,
             paired = pairedKeyStore.isPaired(),
         )
