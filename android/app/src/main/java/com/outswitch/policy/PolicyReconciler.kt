@@ -63,6 +63,8 @@ class PolicyReconciler(private val gateway: DevicePolicyGateway) {
                 gateway.addUserRestriction(restriction)
             }
         }
+        // Only a policy can say an extra restriction is no longer wanted.
+        if (activePolicy == null) return
         for (restriction in current) {
             if (restriction !in desired && restriction !in RestrictionFloor.RESTRICTION_FLOOR) {
                 gateway.clearUserRestriction(restriction)
