@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">outswitch</string>
+    <string name="pairing_status_paired">Key paired</string>
+    <string name="pairing_status_unpaired">No key paired</string>
+    <string name="sync_toggle_label">Sync server</string>
+    <string name="sync_status_running">Listening on port %1$d (stops after 10 min idle)</string>
+    <string name="sync_status_stopped">Stopped</string>
+    <string name="paste_key_label">Desktop public key (Base64)</string>
+    <string name="paste_key_locked_hint">Pairing is locked while a key is stored</string>
+    <string name="pair_button_label">Pair key</string>
+    <string name="sync_channel_name">Sync server</string>
+    <string name="sync_channel_description">Keeps the local HTTP sync endpoint running while active</string>
+    <string name="sync_notification_title">outswitch sync active</string>
+    <string name="sync_notification_text">Listening on port %1$d (auto-stops after 10 min idle)</string>
+    <string name="sync_stop_action">Stop</string>
+</resources>
