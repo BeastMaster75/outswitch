@@ -29,6 +29,7 @@ class OutswitchAccessibilityService : AccessibilityService() {
     private val reconcileQueued = AtomicBoolean(false)
 
     private var receiverRegistered = false
+    private var heartbeatFailed = false
     private var lastActionUptimeMs: Long? = null
     private var lastEventPackage: String? = null
 
@@ -47,7 +48,12 @@ class OutswitchAccessibilityService : AccessibilityService() {
 
     private val heartbeatRunnable = object : Runnable {
         override fun run() {
+            val recovering = heartbeatFailed
             writeHeartbeat()
+            // The apps may have been suspended while the heartbeat was missing.
+            if (recovering && !heartbeatFailed) triggerReconcile()
+            // A new policy can enable a module while its surface is open and idle, with no event to follow.
+            blockOpenSurface()
             mainHandler.postDelayed(this, HEARTBEAT_INTERVAL_MS)
         }
     }
@@ -153,6 +159,7 @@ class OutswitchAccessibilityService : AccessibilityService() {
                 ),
             )
         }.onFailure { Log.w("OutswitchAccessibility", "Could not write the heartbeat", it) }
+            .also { heartbeatFailed = it.isFailure }
     }
 
     private fun stopCallbacksAndClearHeartbeat() {

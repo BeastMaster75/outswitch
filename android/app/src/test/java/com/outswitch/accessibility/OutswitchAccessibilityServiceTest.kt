@@ -27,12 +27,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import java.io.File
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class OutswitchAccessibilityServiceTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val gateway = RecordingDevicePolicyGateway()
+    private val reconcileRuns = Semaphore(0)
     private val keyStore = PairedKeyStore.forFilesDir(context.filesDir)
     private val policyStore = PolicyStore.forFilesDir(context.filesDir)
     private val policyFile = File(context.filesDir, PolicyStore.POLICY_FILE_NAME)
@@ -46,7 +48,10 @@ class OutswitchAccessibilityServiceTest {
                 pairedKeyStore = keyStore,
                 gateway = gateway,
                 installedPackagesProvider = InstalledPackagesProvider { setOf("com.outswitch") },
-                accessibilityLiveness = { true },
+                accessibilityLiveness = {
+                    reconcileRuns.release()
+                    true
+                },
                 accessibilityServiceShipped = { true },
                 quarantineDetector = FakeQuarantineDetector(),
             ),
@@ -161,5 +166,32 @@ class OutswitchAccessibilityServiceTest {
         File(context.filesDir, "accessibility_heartbeat.tmp").mkdirs()
         connect(service())
         assertNull(heartbeats.read())
+    }
+
+    @Test
+    fun `the first heartbeat after a failed one reconciles, to lift the suspension`() {
+        val inTheWay = File(context.filesDir, "accessibility_heartbeat.tmp").apply { mkdirs() }
+        connect(service())
+        assertTrue(reconcileRuns.tryAcquire(5, TimeUnit.SECONDS))
+
+        inTheWay.delete()
+        shadowOf(Looper.getMainLooper()).idleFor(60, TimeUnit.SECONDS)
+
+        assertNotNull(heartbeats.read())
+        assertTrue(reconcileRuns.tryAcquire(5, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun `Shorts already open when a policy enables the module is blocked without a new event`() {
+        val policy = policyFile.readText()
+        policyFile.delete()
+        val service = service()
+        connect(service)
+        assertTrue(openShorts(service).isEmpty())
+
+        policyStore.saveCanonical(policy)
+        shadowOf(Looper.getMainLooper()).idleFor(60, TimeUnit.SECONDS)
+
+        assertEquals(listOf(AccessibilityService.GLOBAL_ACTION_BACK), shadowOf(service).globalActionsPerformed)
     }
 }
