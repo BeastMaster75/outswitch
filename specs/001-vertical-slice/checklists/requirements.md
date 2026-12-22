@@ -35,4 +35,5 @@
 
 - FR-004 (paste-only pairing), FR-008 (`422` body) and FR-020 (`--host` / `OUTSWITCH_HOST`) follow what #20
   implements.
-- SC-004 corrects `docs/architecture.md` §3 ("worst-case exposure is one interval") to two intervals.
+- SC-004 is a device-test target under stated power settings. `docs/architecture.md` §3 no longer promises a
+  worst case of one interval.

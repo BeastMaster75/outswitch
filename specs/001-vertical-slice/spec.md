@@ -129,7 +129,7 @@ app from Play and time how long it stays visible.
 1. **Given** an applied policy, **When** the phone reboots, **Then** after boot completes every enforced
    surface matches the policy without the desktop being contacted.
 2. **Given** an applied policy, **When** a `hidden_packages` app is uninstalled and reinstalled from Play,
-   **Then** it is hidden again by the next periodic reconcile (SC-004).
+   **Then** the next periodic reconcile hides it again (timing target in SC-004).
 
 ### Edge Cases
 
@@ -137,16 +137,17 @@ app from Play and time how long it stays visible.
 - **Sync off**: the server is not listening; the CLI reports that the phone is unreachable and to tap Sync.
 - **Idle server**: the server stops 10 minutes after the last *authenticated* request. Rejected requests do
   not keep it alive.
-- **`hidden_packages` entry not installed**: accepted; it is hidden as soon as it is installed (SC-004).
+- **`hidden_packages` entry not installed**: accepted; the first reconcile after it is installed hides it (SC-004).
 - **`hidden_packages` contains `com.outswitch`**: rejected with `422` (the app must never hide itself).
 - **Two applies at once**: processed one after the other; the last valid one wins, and both answers are
   correct for the state they produced.
 - **Policy stored but reconcile fails part-way** (e.g. a DPM call throws): the stored policy stays active,
-  the answer reports the failure, and the next reconcile (any trigger) retries from state.
+  the answer is a server error instead of `200`, and the next reconcile (any trigger) retries from state.
 - **Phone clock wrong**: auto time is forced on from the moment of pairing; a request is still judged against
   the phone's clock.
 - **Policy fields not enforced in v0.1** (`[friction]`, `[[schedules]]`, `allowed_browsers`, `allowed_vpns`,
-  `accessibility_modules`): validated and stored, included in `policy_hash`, not enforced.
+  `accessibility_modules`): validated and stored, included in `policy_hash`, not enforced. The v0.1 APK ships
+  no Accessibility service, so ARCH §3's liveness penalty stays off.
 - **Unknown key or `schema_version` other than 1**: rejected with `422`.
 - **Key file already present on the desktop**: `outswitch pair` reuses it and never overwrites it.
 - **Oversized body**: a request body over 64 KiB is rejected with `413` before its signature is checked.
@@ -167,7 +168,8 @@ app from Play and time how long it stays visible.
   (PROTO §2), MUST reject any value that is not standard Base64 of exactly 32 bytes, and MUST refuse both
   routes while a key is paired. No network route may pair (constitution VI).
 - **FR-004**: `outswitch pair` MUST deliver the public key over ADB when exactly one device is attached, and
-  otherwise show the key for in-app entry. It MUST report whether the phone accepted or refused the key.
+  otherwise show the key for in-app entry. Over ADB it MUST report whether the phone accepted or refused the key.
+  For in-app entry the CLI gets no answer, so the phone's screen MUST show whether it accepted the key.
   In v0.1 the in-app route is paste-only; QR scanning (camera permission, desktop QR renderer) is deferred.
 
 **Transport and authentication**
@@ -176,8 +178,8 @@ app from Play and time how long it stays visible.
   app's single screen and stops after 10 minutes without an authenticated request, or when turned off.
 - **FR-006**: Every route MUST require the signature, timestamp and nonce headers in PROTO §2. The phone MUST
   answer `401` for a missing, malformed or invalid signature, a timestamp more than 60 s from its clock, or a
-  nonce seen in the last 2 minutes. Nonces MUST be cached so that a replay inside the window is always
-  rejected, and the cache MUST NOT grow beyond the requests the window can hold.
+  nonce it still has cached. Nonces MUST be cached for longer than a request can stay valid (125 s, PROTO §2),
+  so that a replay is always rejected, and the cache MUST NOT grow beyond the requests the window can hold.
 - **FR-007**: The phone MUST reject a request body larger than 64 KiB with `413`.
 - **FR-008**: A `422` answer MUST carry `{"error": "<code>", "field": "<path>"}` (PROTO §4), which the CLI
   shows to the owner. `401`, `413` and server errors are identified by status code alone; their body is not
@@ -192,17 +194,18 @@ app from Play and time how long it stays visible.
   and every value check in PROTO §5.2, and answer `422` naming the first failing field. It MUST also reject
   `com.outswitch` in `hidden_packages`.
 - **FR-012**: A valid policy MUST be persisted atomically (a crash leaves either the old or the new policy,
-  never a mix) and then reconciled. The answer reports the new `policy_hash` and whether the reconcile
-  completed.
+  never a mix) and then reconciled. The phone answers `200` with the new `policy_hash` only after
+  the reconcile completed; there is no separate completion field.
 - **FR-013**: `/v1/status` MUST return the v0.1 fields listed in PROTO §4: `schema_version`, `device_owner`,
-  `policy_hash`, `private_dns` and `hidden_count`. Fields of later milestones (`exact_alarms_allowed`,
-  `break_glass_active`, pending unlock state, `accessibility_alive`) are omitted until their milestone.
+  `policy_hash`, `private_dns`, `hidden_count` and `accessibility_alive` (always `false` until the
+  Accessibility service ships). Fields of later milestones (`exact_alarms_allowed`, `break_glass_active`,
+  pending unlock state) are omitted until their milestone.
 
 **Enforcement**
 
 - **FR-014**: Only the reconciler may change Device Owner state (constitution IV). Its signature is the full
-  one in ARCH §3; v0.1 ignores `isAccessibilityAlive`. It MUST be idempotent and derive desired state from
-  the stored policy, the pairing state and installed packages only.
+  one in ARCH §3. While the APK ships no Accessibility service, liveness causes no penalty. It MUST be
+  idempotent and derive desired state from the stored policy, the pairing state and installed packages only.
 - **FR-015**: Before pairing, the reconciler MUST apply only self-defense (ARCH §3). From the first reconcile
   after pairing it MUST also apply the floor minus `DISALLOW_DEBUGGING_FEATURES`, and keep it applied even if
   the stored policy is later replaced.
@@ -230,7 +233,7 @@ app from Play and time how long it stays visible.
 - **Policy**: the parsed `outswitch.toml` (`schemas/outswitch.example.toml`), its canonical JSON and its
   `policy_hash`. The phone keeps one active policy.
 - **Paired key**: one Ed25519 public key on the phone; the matching private key on the desktop.
-- **Nonce cache**: nonces seen in the last 2 minutes.
+- **Nonce cache**: nonces seen in the last 125 seconds.
 - **Enforcement milestones**: "paired" (floor active) is persisted on the phone. "First apply" is persisted
   too, for v1.0's `DISALLOW_DEBUGGING_FEATURES` (ARCH §3), though v0.1 does not act on it.
 
@@ -244,9 +247,10 @@ app from Play and time how long it stays visible.
 - **SC-003**: Each of the following is rejected (`401`) in an automated test and once on the device: no
   signature, a wrong signature, a body changed after signing, a replay within 2 minutes, and a timestamp 61 s
   in the past and 61 s in the future.
-- **SC-004**: A reinstalled `hidden_packages` app is hidden again within 30 minutes on an awake phone (two
-  backstop intervals, because a 15-minute periodic job may run anywhere in its window). ARCH §3 says "one
-  interval" and is corrected by this spec.
+- **SC-004**: In the device test, a reinstalled `hidden_packages` app is hidden again within 30 minutes (two
+  backstop intervals, because a 15-minute periodic job may run anywhere in its window). Test conditions:
+  phone charging, screen on, Battery Saver off, outswitch exempt from battery optimization. This is a test
+  target, not a guarantee: Android may defer the job longer in Doze or under battery limits (ARCH §3).
 - **SC-005**: Every `422` rule (each friction bound at min-1 and max+1, each Chrome key outside its set, a
   third DNS host, an unknown, floor and `no_config_vpn` entry in both restriction lists, `start == end`,
   `24:00` as a start, `com.outswitch` in `hidden_packages`) has a failing-first test, and none of them changes
@@ -270,5 +274,6 @@ app from Play and time how long it stays visible.
 ## Docs To Update
 
 - `docs/protocol.md`: `422` body format, `413` limit, v0.1 status fields (done in #20).
-- `docs/architecture.md` §3: backstop worst case is two intervals (SC-004); `com.outswitch` cannot be hidden.
+- `docs/architecture.md` §3: the backstop has no fixed worst case (SC-004; done with this spec); `com.outswitch`
+  cannot be hidden.
 - Remove `docs/HANDOFF_v0.1.md`; update its references in `README.md` and `docs/rules.md`.
