@@ -1,6 +1,7 @@
 package com.outswitch.policy
 
 import android.os.UserManager
+import com.outswitch.sync.FakeQuarantineDetector
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -709,15 +710,6 @@ class PolicyReconcilerTest {
         gateway.mutatorCalls.clear()
         reconciler.reconcile(policy, now, isAccessibilityAlive = false, installedPackages = installed, paired = true)
         assertEquals(emptyList<String>(), gateway.mutatorCalls)
-    }
-
-    private class FakeQuarantineDetector(
-        private val browsers: Set<String> = emptySet(),
-        private val vpns: Set<String> = emptySet(),
-    ) : QuarantineDetector {
-        override fun browsers(): Set<String> = browsers
-
-        override fun vpns(): Set<String> = vpns
     }
 
     private class FakeDevicePolicyGateway : DevicePolicyGateway {

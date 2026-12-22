@@ -6,6 +6,7 @@ import android.content.pm.ResolveInfo
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
+import androidx.annotation.VisibleForTesting
 import java.util.UUID
 
 interface QuarantineDetector {
@@ -22,37 +23,48 @@ class AndroidQuarantineDetector(
         val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://${UUID.randomUUID()}.invalid/"))
             .addCategory(Intent.CATEGORY_BROWSABLE)
         val browserCategoryIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER)
-        val resolved = queryActivities(viewIntent) + queryActivities(browserCategoryIntent)
-        return resolved.mapTo(mutableSetOf()) { it.activityInfo.packageName }
+        return listOf(viewIntent, browserCategoryIntent)
+            .flatMap { matches(it, ::queryActivities) }
+            .mapTo(mutableSetOf()) { it.activityInfo.packageName }
     }
 
     override fun vpns(): Set<String> {
-        val services = queryServices(Intent(VpnService.SERVICE_INTERFACE))
-        return services
+        return matches(Intent(VpnService.SERVICE_INTERFACE), ::queryServices)
             .filter { it.serviceInfo.permission == android.Manifest.permission.BIND_VPN_SERVICE }
             .mapTo(mutableSetOf()) { it.serviceInfo.packageName }
     }
 
-    private fun queryActivities(intent: Intent): List<ResolveInfo> =
+    /**
+     * Enabled components, plus every component of a disabled app: that app can be enabled again in
+     * Settings. A disabled component in an enabled app is that app's own choice and does not count.
+     */
+    @VisibleForTesting
+    internal fun matches(intent: Intent, query: (Intent, Int) -> List<ResolveInfo>): List<ResolveInfo> =
+        query(intent, QUERY_FLAGS) +
+            query(intent, QUERY_FLAGS or PackageManager.MATCH_DISABLED_COMPONENTS).filter {
+                !(it.activityInfo ?: it.serviceInfo).applicationInfo.enabled
+            }
+
+    private fun queryActivities(intent: Intent, flags: Int): List<ResolveInfo> =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             packageManager.queryIntentActivities(
                 intent,
-                PackageManager.ResolveInfoFlags.of(QUERY_FLAGS.toLong()),
+                PackageManager.ResolveInfoFlags.of(flags.toLong()),
             )
         } else {
             @Suppress("DEPRECATION")
-            packageManager.queryIntentActivities(intent, QUERY_FLAGS)
+            packageManager.queryIntentActivities(intent, flags)
         }
 
-    private fun queryServices(intent: Intent): List<ResolveInfo> =
+    private fun queryServices(intent: Intent, flags: Int): List<ResolveInfo> =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             packageManager.queryIntentServices(
                 intent,
-                PackageManager.ResolveInfoFlags.of(QUERY_FLAGS.toLong()),
+                PackageManager.ResolveInfoFlags.of(flags.toLong()),
             )
         } else {
             @Suppress("DEPRECATION")
-            packageManager.queryIntentServices(intent, QUERY_FLAGS)
+            packageManager.queryIntentServices(intent, flags)
         }
 
     private companion object {

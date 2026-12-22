@@ -11,6 +11,7 @@ import com.outswitch.policy.PolicyDiffResult
 import com.outswitch.policy.PolicyParseResult
 import com.outswitch.policy.PolicyReconciler
 import com.outswitch.policy.PolicyValidator
+import com.outswitch.policy.QuarantineDetector
 import java.time.Instant
 
 sealed interface ApplyOutcome {
@@ -43,10 +44,11 @@ class PolicyCoordinator(
     private val installedPackagesProvider: InstalledPackagesProvider,
     private val accessibilityLiveness: () -> Boolean,
     private val accessibilityServiceShipped: () -> Boolean,
-    private val reconciler: PolicyReconciler,
+    quarantineDetector: QuarantineDetector,
     private val nowClock: () -> Instant = { Instant.now() },
 ) {
     private val lock = Any()
+    private val reconciler = PolicyReconciler(gateway, quarantineDetector)
 
     fun applyPolicy(rawJson: String): ApplyOutcome {
         val parsed = PolicyValidator.parseAndValidate(rawJson)

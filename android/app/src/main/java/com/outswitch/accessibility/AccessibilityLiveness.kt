@@ -4,7 +4,6 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Context
 import android.os.SystemClock
-import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 
 object AccessibilityLiveness {
@@ -43,12 +42,11 @@ class AndroidAccessibilityLivenessProbe(
             val idMatch = info.id?.let(ComponentName::unflattenFromString) == expectedComponent
             resolvedMatch || idMatch
         }
-        val bootCount = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
         val nowUptimeMs = SystemClock.uptimeMillis()
         return AccessibilityLiveness.isAlive(
             serviceEnabled = serviceEnabled,
             heartbeat = store.read(),
-            currentBootCount = bootCount,
+            currentBootCount = currentBootCount(context),
             nowUptimeMs = nowUptimeMs,
         )
     }

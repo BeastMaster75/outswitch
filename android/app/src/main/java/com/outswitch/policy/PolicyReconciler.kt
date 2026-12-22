@@ -100,12 +100,8 @@ class PolicyReconciler(
     ) {
         val browsers = quarantineDetector.browsers()
         val vpns = quarantineDetector.vpns()
-        val allowedBrowserSet = allowedBrowsers.toSet()
-        val allowedVpnSet = allowedVpns.toSet()
         // A package that is both a browser and a VPN is hidden unless it is allowlisted as both (§4).
-        val quarantined = (browsers + vpns).filterTo(mutableSetOf()) { pkg ->
-            (pkg in browsers && pkg !in allowedBrowserSet) || (pkg in vpns && pkg !in allowedVpnSet)
-        }
+        val quarantined = (browsers - allowedBrowsers.toSet()) + (vpns - allowedVpns.toSet())
         // The allowlists only exempt from quarantine: hidden_packages always wins (§4).
         val desiredHidden = (hiddenPackages.toSet() + quarantined) - OUTSWITCH_PACKAGE
         for (pkg in installedPackages + browsers + vpns) {

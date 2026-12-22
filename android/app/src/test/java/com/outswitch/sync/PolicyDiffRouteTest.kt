@@ -3,7 +3,6 @@ package com.outswitch.sync
 import com.outswitch.dpm.PairedKeyStore
 import com.outswitch.policy.DiffClassification
 import com.outswitch.policy.InstalledPackagesProvider
-import com.outswitch.policy.PolicyReconciler
 import com.outswitch.policy.PolicyDiffResult
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -64,7 +63,7 @@ class PolicyDiffRouteTest {
             nowClock = { Instant.ofEpochSecond(epochClock.get()) },
             accessibilityLiveness = { false },
             accessibilityServiceShipped = { false },
-            reconciler = PolicyReconciler(gateway, FakeQuarantineDetector()),
+            quarantineDetector = FakeQuarantineDetector(),
         )
     }
 

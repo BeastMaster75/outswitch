@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.UserManager
+import android.util.Log
 import com.outswitch.dpm.AdminReceiver
 
 class DevicePolicyGatewayImpl(
@@ -79,7 +80,10 @@ class DevicePolicyGatewayImpl(
         dpm.isApplicationHidden(adminComponent, packageName)
 
     override fun setApplicationHidden(packageName: String, hidden: Boolean): Boolean =
-        dpm.setApplicationHidden(adminComponent, packageName, hidden)
+        dpm.setApplicationHidden(adminComponent, packageName, hidden).also { changed ->
+            // Not installed, or Android protects it (e.g. an active device admin).
+            if (!changed) Log.w("DevicePolicyGateway", "Android refused to set hidden=$hidden for $packageName")
+        }
 
     override fun isPackageSuspended(packageName: String): Boolean =
         try {

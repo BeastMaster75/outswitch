@@ -26,7 +26,6 @@ import com.outswitch.dpm.PairReceiver
 import com.outswitch.dpm.PairResult
 import com.outswitch.dpm.PairedKeyStore
 import com.outswitch.policy.InstalledPackagesProvider
-import com.outswitch.policy.PolicyReconciler
 import com.outswitch.policy.RestrictionFloor
 import com.outswitch.sync.ApplyOutcome
 import com.outswitch.sync.AppRuntime
@@ -91,7 +90,7 @@ class ReconcileTriggersTest {
             installedPackagesProvider = InstalledPackagesProvider { installedPackages.toSet() },
             accessibilityLiveness = { true },
             accessibilityServiceShipped = { true },
-            reconciler = PolicyReconciler(gateway, FakeQuarantineDetector()),
+            quarantineDetector = FakeQuarantineDetector(),
             nowClock = { Instant.parse("2026-01-01T12:00:00Z") },
         )
         AppRuntime.setCoordinatorForTests(coordinator)

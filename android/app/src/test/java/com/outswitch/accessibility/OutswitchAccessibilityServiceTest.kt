@@ -2,11 +2,11 @@ package com.outswitch.accessibility
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
+import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import androidx.test.core.app.ApplicationProvider
 import com.outswitch.dpm.PairedKeyStore
 import com.outswitch.policy.InstalledPackagesProvider
-import com.outswitch.policy.PolicyReconciler
 import com.outswitch.sync.AppRuntime
 import com.outswitch.sync.FakeQuarantineDetector
 import com.outswitch.sync.PolicyCoordinator
@@ -48,7 +48,7 @@ class OutswitchAccessibilityServiceTest {
                 installedPackagesProvider = InstalledPackagesProvider { setOf("com.outswitch") },
                 accessibilityLiveness = { true },
                 accessibilityServiceShipped = { true },
-                reconciler = PolicyReconciler(gateway, FakeQuarantineDetector()),
+                quarantineDetector = FakeQuarantineDetector(),
             ),
         )
         keyStore.pairBase64(SyncTestFixtures.keyAPubB64())
@@ -108,6 +108,32 @@ class OutswitchAccessibilityServiceTest {
         policyFile.setLastModified(policyFile.lastModified() + 5_000)
 
         assertEquals(listOf(AccessibilityService.GLOBAL_ACTION_BACK), openShorts(service))
+    }
+
+    @Test
+    fun `an unreadable policy is read again once it recovers, even with the same file time`() {
+        val good = policyFile.readText()
+        val time = policyFile.lastModified()
+        policyFile.writeText("{")
+        policyFile.setLastModified(time)
+        val service = service()
+        assertTrue(openShorts(service).isEmpty())
+
+        policyFile.writeText(good)
+        policyFile.setLastModified(time)
+
+        assertEquals(listOf(AccessibilityService.GLOBAL_ACTION_BACK), openShorts(service))
+    }
+
+    @Test
+    fun `Shorts reopened within the debounce is blocked when the debounce ends`() {
+        val service = service()
+        openShorts(service)
+        assertEquals(1, openShorts(service).size)
+
+        shadowOf(Looper.getMainLooper()).idleFor(SurfaceBlockRules.MIN_BLOCK_INTERVAL_MS, TimeUnit.MILLISECONDS)
+
+        assertEquals(2, shadowOf(service).globalActionsPerformed.size)
     }
 
     @Test

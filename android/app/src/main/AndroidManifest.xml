@@ -12,14 +12,6 @@
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 
-    <!-- Visible launcher apps plus Chrome; non-launchable policy targets are augmented via DPM. -->
-    <queries>
-        <package android:name="com.android.chrome" />
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-        </intent>
-    </queries>
-
     <application
         android:name=".OutswitchApplication"
         android:allowBackup="false"

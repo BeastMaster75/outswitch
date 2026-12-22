@@ -4,7 +4,6 @@ import android.os.UserManager
 import com.outswitch.crypto.TestVectors
 import com.outswitch.dpm.PairedKeyStore
 import com.outswitch.policy.InstalledPackagesProvider
-import com.outswitch.policy.PolicyReconciler
 import com.outswitch.policy.RestrictionFloor
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -91,7 +90,7 @@ class SyncServerAuthAndRoutesTest {
             installedPackagesProvider = InstalledPackagesProvider { installed },
             accessibilityLiveness = { accessibilityAlive },
             accessibilityServiceShipped = { accessibilityServiceShipped },
-            reconciler = PolicyReconciler(gateway, FakeQuarantineDetector()),
+            quarantineDetector = FakeQuarantineDetector(),
             nowClock = { Instant.ofEpochSecond(epochClock.get()) },
         )
     }
@@ -827,7 +826,7 @@ class SyncServerAuthAndRoutesTest {
             installedPackagesProvider = InstalledPackagesProvider { pmVisible },
             accessibilityLiveness = { true },
             accessibilityServiceShipped = { true },
-            reconciler = PolicyReconciler(harness.gateway, FakeQuarantineDetector()),
+            quarantineDetector = FakeQuarantineDetector(),
         )
         assertEquals(1, restartedCoordinator.readStatus().hiddenCount)
 
@@ -875,7 +874,7 @@ class SyncServerAuthAndRoutesTest {
             installedPackagesProvider = InstalledPackagesProvider { pmVisible },
             accessibilityLiveness = { true },
             accessibilityServiceShipped = { true },
-            reconciler = PolicyReconciler(harness.gateway, FakeQuarantineDetector()),
+            quarantineDetector = FakeQuarantineDetector(),
         )
         restartedCoordinator.reconcileCurrent()
         assertFalse(harness.gateway.isApplicationHidden("com.nonlaunchable.app"))

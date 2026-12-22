@@ -8,7 +8,6 @@ import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -21,28 +20,33 @@ import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.atomic.AtomicBoolean
 
 class OutswitchAccessibilityService : AccessibilityService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val reconcileExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
-    private var isConnected = false
+    private val reconcileQueued = AtomicBoolean(false)
+
     private var receiverRegistered = false
     private var lastActionUptimeMs: Long? = null
+    private var lastEventPackage: String? = null
 
-    private var cachedPolicyMtimeMs: Long = Long.MIN_VALUE
-    private var cachedKeyMtimeMs: Long = Long.MIN_VALUE
+    /** Modification times of the policy and key files that [cachedModules] was read from. */
+    private var cachedFileTimes: Pair<Long, Long>? = null
     private var cachedModules: List<String> = emptyList()
 
     /** Robolectric cannot look up nodes by view ID, so tests replace this. */
     @VisibleForTesting
     internal var hasViewId: (AccessibilityNodeInfo?, String) -> Boolean = { root, id ->
-        root?.findAccessibilityNodeInfosByViewId(id)?.isNotEmpty() == true
+        // The apps may keep Reels/Shorts containers loaded off screen behind the normal feed.
+        root?.findAccessibilityNodeInfosByViewId(id)?.any { it.isVisibleToUser } == true
     }
+
+    private val recheckRunnable = Runnable { blockOpenSurface() }
 
     private val heartbeatRunnable = object : Runnable {
         override fun run() {
-            if (!isConnected) return
             writeHeartbeat()
             mainHandler.postDelayed(this, HEARTBEAT_INTERVAL_MS)
         }
@@ -59,7 +63,6 @@ class OutswitchAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         mainHandler.removeCallbacks(heartbeatRunnable)
-        isConnected = true
         writeHeartbeat()
         mainHandler.postDelayed(heartbeatRunnable, HEARTBEAT_INTERVAL_MS)
         registerPackageAddedReceiver()
@@ -75,19 +78,30 @@ class OutswitchAccessibilityService : AccessibilityService() {
             return
         }
 
+        lastEventPackage = event.packageName?.toString()
+        blockOpenSurface()
+    }
+
+    private fun blockOpenSurface() {
         val modules = currentEnabledModules()
         if (modules.isEmpty()) return
 
-        // Fetch rootInActiveWindow at most once per event to avoid repeated Binder IPC across probes.
+        val nowUptimeMs = SystemClock.uptimeMillis()
+        val lastAction = lastActionUptimeMs
+        if (lastAction != null && !SurfaceBlockRules.shouldAct(lastAction, nowUptimeMs)) {
+            // A surface reopened this soon may send no further event, so look again afterwards.
+            mainHandler.removeCallbacks(recheckRunnable)
+            mainHandler.postAtTime(recheckRunnable, lastAction + SurfaceBlockRules.MIN_BLOCK_INTERVAL_MS)
+            return
+        }
+
+        // Fetch rootInActiveWindow at most once per check to avoid repeated Binder IPC across probes.
         val root by lazy(LazyThreadSafetyMode.NONE) { rootInActiveWindow }
         val shouldBlock = SurfaceBlockRules.shouldBlock(
-            packageName = event.packageName?.toString(),
+            packageName = lastEventPackage,
             enabledModules = modules,
         ) { id -> hasViewId(root, id) }
-        if (!shouldBlock) return
-
-        val nowUptimeMs = SystemClock.uptimeMillis()
-        if (SurfaceBlockRules.shouldAct(lastActionUptimeMs, nowUptimeMs)) {
+        if (shouldBlock) {
             lastActionUptimeMs = nowUptimeMs
             performGlobalAction(GLOBAL_ACTION_BACK)
         }
@@ -98,14 +112,14 @@ class OutswitchAccessibilityService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
-        stopHeartbeatAndClear()
+        stopCallbacksAndClearHeartbeat()
         unregisterPackageAddedReceiver()
         triggerReconcile()
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
-        stopHeartbeatAndClear()
+        stopCallbacksAndClearHeartbeat()
         unregisterPackageAddedReceiver()
         reconcileExecutor.shutdown()
         super.onDestroy()
@@ -114,37 +128,36 @@ class OutswitchAccessibilityService : AccessibilityService() {
     private fun currentEnabledModules(): List<String> {
         val policyFile = File(filesDir, PolicyStore.POLICY_FILE_NAME)
         val keyFile = File(filesDir, PairedKeyStore.KEY_FILE_NAME)
-        val policyMtime = if (policyFile.isFile) policyFile.lastModified() else -1L
-        val keyMtime = if (keyFile.isFile) keyFile.lastModified() else -1L
-        if (policyMtime != cachedPolicyMtimeMs || keyMtime != cachedKeyMtimeMs) {
-            cachedModules = if (policyMtime >= 0L && PairedKeyStore.forFilesDir(filesDir).isPaired()) {
-                // An unreadable policy changes nothing, as in reconcile(): keep blocking what was blocked.
-                PolicyStore.forFilesDir(filesDir).load()?.policy?.baseline?.accessibilityModules ?: cachedModules
-            } else {
-                emptyList()
-            }
-            cachedPolicyMtimeMs = policyMtime
-            cachedKeyMtimeMs = keyMtime
+        val fileTimes = policyFile.lastModified() to keyFile.lastModified()
+        if (fileTimes == cachedFileTimes) return cachedModules
+
+        cachedModules = if (policyFile.isFile && PairedKeyStore.forFilesDir(filesDir).isPaired()) {
+            // An unreadable policy changes nothing, as in reconcile(): keep blocking what was
+            // blocked, and leave the file times alone so the next event reads it again.
+            val stored = PolicyStore.forFilesDir(filesDir).load() ?: return cachedModules
+            stored.policy.baseline.accessibilityModules
+        } else {
+            emptyList()
         }
+        cachedFileTimes = fileTimes
         return cachedModules
     }
 
     private fun writeHeartbeat() {
-        val bootCount = Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, -1)
         // A missed heartbeat (e.g. full storage) only ages liveness; a crash would stop the blocking too.
         runCatching {
             FileHeartbeatStore.forFilesDir(filesDir).write(
                 Heartbeat(
                     uptimeMs = SystemClock.uptimeMillis(),
-                    bootCount = bootCount,
+                    bootCount = currentBootCount(this),
                 ),
             )
         }.onFailure { Log.w("OutswitchAccessibility", "Could not write the heartbeat", it) }
     }
 
-    private fun stopHeartbeatAndClear() {
-        isConnected = false
+    private fun stopCallbacksAndClearHeartbeat() {
         mainHandler.removeCallbacks(heartbeatRunnable)
+        mainHandler.removeCallbacks(recheckRunnable)
         FileHeartbeatStore.forFilesDir(filesDir).clear()
     }
 
@@ -169,9 +182,12 @@ class OutswitchAccessibilityService : AccessibilityService() {
     }
 
     private fun triggerReconcile() {
+        // A batch of app updates needs one run, not one per package.
+        if (!reconcileQueued.compareAndSet(false, true)) return
         val appContext = applicationContext
         try {
             reconcileExecutor.execute {
+                reconcileQueued.set(false)
                 AppRuntime.recoverStoredPolicy(appContext)
             }
         } catch (_: RejectedExecutionException) {
