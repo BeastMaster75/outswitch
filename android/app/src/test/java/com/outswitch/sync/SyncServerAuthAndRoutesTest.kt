@@ -1,9 +1,11 @@
 package com.outswitch.sync
 
+import android.os.UserManager
 import com.outswitch.crypto.TestVectors
 import com.outswitch.dpm.PairedKeyStore
 import com.outswitch.policy.InstalledPackagesProvider
 import com.outswitch.policy.PolicyReconciler
+import com.outswitch.policy.RestrictionFloor
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -77,6 +79,7 @@ class SyncServerAuthAndRoutesTest {
         )
         var installed: Set<String> = installedPackages
         var accessibilityAlive: Boolean = true
+        var accessibilityServiceShipped: Boolean = true
         val epochClock = AtomicLong(initialEpochSeconds)
         val monoClockMs = AtomicLong(1_000_000L)
         val nonceCache = NonceCache(clockMs = { monoClockMs.get() })
@@ -87,6 +90,7 @@ class SyncServerAuthAndRoutesTest {
             gateway = gateway,
             installedPackagesProvider = InstalledPackagesProvider { installed },
             accessibilityLiveness = { accessibilityAlive },
+            accessibilityServiceShipped = { accessibilityServiceShipped },
             reconciler = PolicyReconciler(gateway, FakeQuarantineDetector()),
             nowClock = { Instant.ofEpochSecond(epochClock.get()) },
         )
@@ -822,6 +826,7 @@ class SyncServerAuthAndRoutesTest {
             gateway = harness.gateway,
             installedPackagesProvider = InstalledPackagesProvider { pmVisible },
             accessibilityLiveness = { true },
+            accessibilityServiceShipped = { true },
             reconciler = PolicyReconciler(harness.gateway, FakeQuarantineDetector()),
         )
         assertEquals(1, restartedCoordinator.readStatus().hiddenCount)
@@ -869,6 +874,7 @@ class SyncServerAuthAndRoutesTest {
             gateway = harness.gateway,
             installedPackagesProvider = InstalledPackagesProvider { pmVisible },
             accessibilityLiveness = { true },
+            accessibilityServiceShipped = { true },
             reconciler = PolicyReconciler(harness.gateway, FakeQuarantineDetector()),
         )
         restartedCoordinator.reconcileCurrent()
@@ -941,5 +947,58 @@ class SyncServerAuthAndRoutesTest {
         harness.coordinator.reconcileCurrent()
         assertFalse(harness.gateway.isPackageSuspended("com.instagram.android"))
         assertFalse(harness.gateway.isPackageSuspended("com.google.android.youtube"))
+    }
+
+    @Test
+    fun `default policy leaves guarded apps usable while the APK has no accessibility service`() {
+        val installed = setOf("com.outswitch", "com.android.chrome", "com.instagram.android", "com.google.android.youtube")
+        val harness = TestHarness(root = tempFolder.root, installedPackages = installed)
+        harness.accessibilityAlive = false
+        harness.accessibilityServiceShipped = false
+
+        assertTrue(harness.coordinator.applyPolicy(SyncTestFixtures.exampleConfigJson()) is ApplyOutcome.Applied)
+
+        assertEquals(emptySet<String>(), harness.gateway.suspendedPackageSet)
+        assertFalse(harness.coordinator.readStatus().accessibilityAlive)
+    }
+
+    @Test
+    fun `reconcileCurrent finishes a policy whose apply was interrupted after persisting`() {
+        val harness = TestHarness(root = tempFolder.root)
+        var mutationsLeft = 3
+        harness.gateway.onAnyMutator = { check(mutationsLeft-- > 0) { "process died" } }
+        assertTrue(runCatching { harness.coordinator.applyPolicy(SyncTestFixtures.exampleConfigJson()) }.isFailure)
+        assertEquals(null, harness.gateway.getGlobalPrivateDnsHost())
+
+        harness.gateway.onAnyMutator = null
+        harness.coordinator.reconcileCurrent()
+
+        assertEquals("family.adguard-dns.com", harness.gateway.getGlobalPrivateDnsHost())
+        assertTrue(harness.gateway.isApplicationHidden("org.mozilla.firefox"))
+    }
+
+    @Test
+    fun `reconcileCurrent keeps enforced state when the stored policy cannot be read`() {
+        val harness = TestHarness(root = tempFolder.root)
+        assertTrue(harness.coordinator.applyPolicy(SyncTestFixtures.exampleConfigJson()) is ApplyOutcome.Applied)
+        val extra = UserManager.DISALLOW_CONFIG_WIFI
+        harness.gateway.addUserRestriction(extra)
+        val floorEntry = RestrictionFloor.RESTRICTION_FLOOR.first()
+        harness.gateway.clearUserRestriction(floorEntry)
+
+        for (contents in listOf("{", "", """{"meta":{"schema_version":99}}""")) {
+            File(tempFolder.root, PolicyStore.POLICY_FILE_NAME).writeText(contents)
+            harness.coordinator.reconcileCurrent()
+
+            assertTrue(extra in harness.gateway.getUserRestrictions())
+            assertTrue(floorEntry in harness.gateway.getUserRestrictions())
+            assertEquals("family.adguard-dns.com", harness.gateway.getGlobalPrivateDnsHost())
+            assertTrue(harness.gateway.isApplicationHidden("org.mozilla.firefox"))
+            assertEquals("", harness.coordinator.readStatus().policyHash)
+        }
+
+        // A readable policy takes over again, including clearing what it does not list.
+        assertTrue(harness.coordinator.applyPolicy(SyncTestFixtures.exampleConfigJson()) is ApplyOutcome.Applied)
+        assertFalse(extra in harness.gateway.getUserRestrictions())
     }
 }

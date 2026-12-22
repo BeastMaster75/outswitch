@@ -3,8 +3,11 @@ package com.outswitch.sync
 import com.outswitch.crypto.CanonicalJson
 import com.outswitch.dpm.PairedKeyStore
 import com.outswitch.policy.DevicePolicyGateway
+import com.outswitch.policy.DiffClassification
 import com.outswitch.policy.InstalledPackagesProvider
 import com.outswitch.policy.Policy
+import com.outswitch.policy.PolicyClassifier
+import com.outswitch.policy.PolicyDiffResult
 import com.outswitch.policy.PolicyParseResult
 import com.outswitch.policy.PolicyReconciler
 import com.outswitch.policy.PolicyValidator
@@ -13,6 +16,11 @@ import java.time.Instant
 sealed interface ApplyOutcome {
     data class Applied(val policyHash: String) : ApplyOutcome
     data class Invalid(val error: String, val field: String) : ApplyOutcome
+}
+
+sealed interface DiffOutcome {
+    data class Classified(val result: PolicyDiffResult) : DiffOutcome
+    data class Invalid(val error: String, val field: String) : DiffOutcome
 }
 
 data class StatusSnapshot(
@@ -34,6 +42,7 @@ class PolicyCoordinator(
     private val gateway: DevicePolicyGateway,
     private val installedPackagesProvider: InstalledPackagesProvider,
     private val accessibilityLiveness: () -> Boolean,
+    private val accessibilityServiceShipped: () -> Boolean,
     private val reconciler: PolicyReconciler,
     private val nowClock: () -> Instant = { Instant.now() },
 ) {
@@ -60,14 +69,34 @@ class PolicyCoordinator(
         }
     }
 
-    fun reconcileCurrent() {
+    fun diffPolicy(rawJson: String): DiffOutcome {
+        val parsed = PolicyValidator.parseAndValidate(rawJson)
+        if (parsed !is PolicyParseResult.Valid) {
+            val invalid = parsed as PolicyParseResult.Invalid
+            return DiffOutcome.Invalid(invalid.error, invalid.field)
+        }
+
+        val activePolicy = synchronized(lock) {
+            val stored = policyStore.load()
+            if (stored == null && policyStore.hasStoredPolicy()) {
+                // Nothing to compare with, so the proposal cannot be shown to be as strict.
+                return DiffOutcome.Classified(PolicyDiffResult(DiffClassification.LOOSEN_REQUIRED, emptyList()))
+            }
+            stored?.policy
+        }
+        return DiffOutcome.Classified(PolicyClassifier.classify(activePolicy, parsed.policy))
+    }
+
+    /** Returns `false` when Private DNS could not be set and the run is worth retrying. */
+    fun reconcileCurrent(): Boolean {
         synchronized(lock) {
-            if (!gateway.isDeviceOwnerApp()) return
+            if (!gateway.isDeviceOwnerApp()) return true
             val stored = policyStore.load()
             val tracked = policyStore.loadTrackedHiddenTargets()
             val explicitTargets = buildExplicitTargets(stored?.policy, null, tracked)
-            reconcileLocked(stored?.policy, explicitTargets)
+            val dnsApplied = reconcileLocked(stored?.policy, explicitTargets)
             persistCurrentlyHiddenTargets(explicitTargets)
+            return dnsApplied
         }
     }
 
@@ -98,13 +127,14 @@ class PolicyCoordinator(
         }
     }
 
-    private fun reconcileLocked(activePolicy: Policy?, explicitTargets: Set<String>) {
+    private fun reconcileLocked(activePolicy: Policy?, explicitTargets: Set<String>): Boolean {
         val visible = installedPackagesProvider.getInstalledPackages()
         val effectivePackages = visible + explicitTargets
-        reconciler.reconcile(
+        return reconciler.reconcile(
             activePolicy = activePolicy,
             now = nowClock(),
-            isAccessibilityAlive = accessibilityLiveness(),
+            // An APK without the service could never lift the penalty, so it does not apply one.
+            isAccessibilityAlive = !accessibilityServiceShipped() || accessibilityLiveness(),
             installedPackages = effectivePackages,
             paired = pairedKeyStore.isPaired(),
         )

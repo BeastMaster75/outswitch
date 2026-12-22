@@ -9,7 +9,10 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
 import com.outswitch.dpm.PairedKeyStore
 import com.outswitch.sync.AppRuntime
@@ -30,6 +33,12 @@ class OutswitchAccessibilityService : AccessibilityService() {
     private var cachedPolicyMtimeMs: Long = Long.MIN_VALUE
     private var cachedKeyMtimeMs: Long = Long.MIN_VALUE
     private var cachedModules: List<String> = emptyList()
+
+    /** Robolectric cannot look up nodes by view ID, so tests replace this. */
+    @VisibleForTesting
+    internal var hasViewId: (AccessibilityNodeInfo?, String) -> Boolean = { root, id ->
+        root?.findAccessibilityNodeInfosByViewId(id)?.isNotEmpty() == true
+    }
 
     private val heartbeatRunnable = object : Runnable {
         override fun run() {
@@ -74,9 +83,7 @@ class OutswitchAccessibilityService : AccessibilityService() {
         val shouldBlock = SurfaceBlockRules.shouldBlock(
             packageName = event.packageName?.toString(),
             enabledModules = modules,
-        ) { id ->
-            root?.findAccessibilityNodeInfosByViewId(id)?.isNotEmpty() == true
-        }
+        ) { id -> hasViewId(root, id) }
         if (!shouldBlock) return
 
         val nowUptimeMs = SystemClock.uptimeMillis()
@@ -111,7 +118,8 @@ class OutswitchAccessibilityService : AccessibilityService() {
         val keyMtime = if (keyFile.isFile) keyFile.lastModified() else -1L
         if (policyMtime != cachedPolicyMtimeMs || keyMtime != cachedKeyMtimeMs) {
             cachedModules = if (policyMtime >= 0L && PairedKeyStore.forFilesDir(filesDir).isPaired()) {
-                PolicyStore.forFilesDir(filesDir).load()?.policy?.baseline?.accessibilityModules.orEmpty()
+                // An unreadable policy changes nothing, as in reconcile(): keep blocking what was blocked.
+                PolicyStore.forFilesDir(filesDir).load()?.policy?.baseline?.accessibilityModules ?: cachedModules
             } else {
                 emptyList()
             }
@@ -123,12 +131,15 @@ class OutswitchAccessibilityService : AccessibilityService() {
 
     private fun writeHeartbeat() {
         val bootCount = Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, -1)
-        FileHeartbeatStore.forFilesDir(filesDir).write(
-            Heartbeat(
-                uptimeMs = SystemClock.uptimeMillis(),
-                bootCount = bootCount,
-            ),
-        )
+        // A missed heartbeat (e.g. full storage) only ages liveness; a crash would stop the blocking too.
+        runCatching {
+            FileHeartbeatStore.forFilesDir(filesDir).write(
+                Heartbeat(
+                    uptimeMs = SystemClock.uptimeMillis(),
+                    bootCount = bootCount,
+                ),
+            )
+        }.onFailure { Log.w("OutswitchAccessibility", "Could not write the heartbeat", it) }
     }
 
     private fun stopHeartbeatAndClear() {
@@ -161,7 +172,7 @@ class OutswitchAccessibilityService : AccessibilityService() {
         val appContext = applicationContext
         try {
             reconcileExecutor.execute {
-                AppRuntime.policyCoordinator(appContext).reconcileCurrent()
+                AppRuntime.recoverStoredPolicy(appContext)
             }
         } catch (_: RejectedExecutionException) {
             // Service is already shutting down.

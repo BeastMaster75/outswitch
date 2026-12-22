@@ -34,7 +34,7 @@ class AndroidAccessibilityLivenessProbe(
         val enabledServices = accessibilityManager
             ?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
             .orEmpty()
-        val expectedComponent = ComponentName(context.packageName, AccessibilityModules.SERVICE_CLASS)
+        val expectedComponent = AccessibilityModules.serviceComponent(context)
         val serviceEnabled = enabledServices.any { info ->
             val serviceInfo = info.resolveInfo?.serviceInfo
             val resolvedMatch = serviceInfo != null &&

@@ -1,5 +1,6 @@
 package com.outswitch.sync
 
+import android.app.admin.DevicePolicyManager
 import com.google.crypto.tink.subtle.Ed25519Sign
 import com.outswitch.crypto.Hashing
 import com.outswitch.crypto.RequestSignature
@@ -80,6 +81,7 @@ internal class RecordingDevicePolicyGateway(
     private var autoTimeZone = false
     private val restrictions = mutableSetOf<String>()
     var dnsHostState: String? = null
+    var dnsResult = DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR
     val hiddenPackageSet = mutableSetOf<String>()
     val suspendedPackageSet = mutableSetOf<String>()
     private val appRestrictions = mutableMapOf<String, ChromeRestrictions>()
@@ -138,8 +140,8 @@ internal class RecordingDevicePolicyGateway(
     override fun setGlobalPrivateDnsModeSpecifiedHost(host: String): Int {
         onAnyMutator?.invoke()
         mutatorCalls += "setGlobalPrivateDnsModeSpecifiedHost:$host"
-        dnsHostState = host
-        return 0
+        if (dnsResult == DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR) dnsHostState = host
+        return dnsResult
     }
 
     override fun isApplicationHidden(packageName: String): Boolean = packageName in hiddenPackageSet

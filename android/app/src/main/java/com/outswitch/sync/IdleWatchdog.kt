@@ -19,6 +19,9 @@ class IdleWatchdog(
     private var generation = 0L
     private var timerJob: Job? = null
 
+    /** False once the timeout has fired, until [start] arms it again. */
+    val isRunning: Boolean get() = synchronized(lock) { running }
+
     fun start() {
         synchronized(lock) {
             running = true

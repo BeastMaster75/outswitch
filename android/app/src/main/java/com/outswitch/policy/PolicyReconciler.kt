@@ -1,5 +1,6 @@
 package com.outswitch.policy
 
+import android.app.admin.DevicePolicyManager
 import android.os.UserManager
 import com.outswitch.accessibility.AccessibilityModules
 import com.outswitch.crypto.CanonicalJson
@@ -11,24 +12,25 @@ class PolicyReconciler(
     private val gateway: DevicePolicyGateway,
     private val quarantineDetector: QuarantineDetector,
 ) {
+    /** Returns `false` when Android could not set Private DNS (e.g. host unreachable); everything else is applied. */
     fun reconcile(
         activePolicy: Policy?,
         now: Instant,
         isAccessibilityAlive: Boolean,
         installedPackages: Set<String>,
         paired: Boolean,
-    ) {
+    ): Boolean {
         // Schedules arrive in v0.2; parameter kept to stabilize signature.
         @Suppress("UNUSED_VARIABLE")
         val unusedNow = now
 
         reconcileSelfDefense()
-        if (!paired) return
+        if (!paired) return true
 
         reconcileUserRestrictions(activePolicy)
-        if (activePolicy == null) return
+        if (activePolicy == null) return true
 
-        reconcilePrivateDns(activePolicy.baseline.privateDnsHost)
+        val dnsApplied = reconcilePrivateDns(activePolicy.baseline.privateDnsHost)
         reconcileHiddenPackages(
             hiddenPackages = activePolicy.baseline.hiddenPackages,
             allowedBrowsers = activePolicy.baseline.allowedBrowsers,
@@ -41,6 +43,7 @@ class PolicyReconciler(
             installedPackages = installedPackages,
         )
         reconcileChromeRestrictions(activePolicy.baseline.chrome)
+        return dnsApplied
     }
 
     private fun reconcileSelfDefense() {
@@ -71,6 +74,8 @@ class PolicyReconciler(
                 gateway.addUserRestriction(restriction)
             }
         }
+        // Only a policy can say an extra restriction is no longer wanted.
+        if (activePolicy == null) return
         for (restriction in current) {
             if (restriction !in desired && restriction !in RestrictionFloor.RESTRICTION_FLOOR) {
                 gateway.clearUserRestriction(restriction)
@@ -78,13 +83,13 @@ class PolicyReconciler(
         }
     }
 
-    private fun reconcilePrivateDns(privateDnsHost: String) {
+    private fun reconcilePrivateDns(privateDnsHost: String): Boolean {
         require(privateDnsHost in PolicyValidator.ALLOWED_PRIVATE_DNS_HOSTS) {
             "Private DNS host is not in allowlist: $privateDnsHost"
         }
-        if (gateway.getGlobalPrivateDnsHost() != privateDnsHost) {
-            gateway.setGlobalPrivateDnsModeSpecifiedHost(privateDnsHost)
-        }
+        if (gateway.getGlobalPrivateDnsHost() == privateDnsHost) return true
+        return gateway.setGlobalPrivateDnsModeSpecifiedHost(privateDnsHost) ==
+            DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR
     }
 
     private fun reconcileHiddenPackages(
