@@ -1,7 +1,9 @@
 package com.outswitch.sync
 
 import com.outswitch.dpm.PairedKeyStore
+import com.outswitch.policy.DiffClassification
 import com.outswitch.policy.InstalledPackagesProvider
+import com.outswitch.policy.PolicyDiffResult
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -299,5 +301,20 @@ class PolicyDiffRouteTest {
         assertEquals(activeHashAfterApply, harness.policyStore.load()!!.policyHash)
         assertEquals(baseJson, harness.policyStore.load()!!.canonicalJson)
         assertEquals(mutatorCountAfterApply, harness.gateway.mutatorCalls.size)
+    }
+
+    @Test
+    fun `policy diff never reports tightening against a stored policy it cannot read`() {
+        val harness = Harness(tempFolder.root)
+        val policyFile = File(tempFolder.root, PolicyStore.POLICY_FILE_NAME)
+
+        for (contents in listOf("{", "", """{"meta":{"schema_version":99}}""")) {
+            policyFile.writeText(contents)
+            val outcome = harness.coordinator.diffPolicy(SyncTestFixtures.exampleConfigJson())
+            assertEquals(
+                DiffOutcome.Classified(PolicyDiffResult(DiffClassification.LOOSEN_REQUIRED, emptyList())),
+                outcome,
+            )
+        }
     }
 }

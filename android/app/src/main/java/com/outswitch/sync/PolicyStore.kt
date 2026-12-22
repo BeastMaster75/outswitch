@@ -29,6 +29,9 @@ class PolicyStore(private val policyFile: File) {
             TRACKED_TARGETS_FILE_NAME,
         )
 
+    /** True even when [load] returns null because the stored policy cannot be read. */
+    fun hasStoredPolicy(): Boolean = policyFile.exists()
+
     fun load(): StoredPolicy? {
         synchronized(storeLock) {
             if (!policyFile.isFile) return null

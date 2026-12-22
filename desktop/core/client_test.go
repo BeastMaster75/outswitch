@@ -324,3 +324,21 @@ func TestDiff422ReturnsValidationError(t *testing.T) {
 		t.Errorf("ValidationError = %+v, want error=out_of_range field=friction.typing_words", *ve)
 	}
 }
+
+func TestDiffRejectsUnknownClassification(t *testing.T) {
+	for name, body := range map[string]string{
+		"missing": `{}`,
+		"unknown": `{"classification":"tighten_only","weakened_fields":[]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := serviceWithKeyA(t, serverPort(t, newSignedServer(t, http.StatusOK, body)))
+			doc, err := svc.ParsePolicyTOML(exampleTOML)
+			if err != nil {
+				t.Fatalf("ParsePolicyTOML: %v", err)
+			}
+			if got, err := svc.Diff("127.0.0.1", doc); err == nil {
+				t.Errorf("Diff = %+v, want an error", got)
+			}
+		})
+	}
+}

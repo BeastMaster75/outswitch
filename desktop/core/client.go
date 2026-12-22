@@ -76,7 +76,11 @@ func (s *Service) Diff(host string, doc PolicyDocument) (DiffResult, error) {
 	if err := s.doRequest(http.MethodPost, host, "/v1/policy/diff", doc.CanonicalJSON, &result); err != nil {
 		return DiffResult{}, err
 	}
-	return result, nil
+	switch result.Classification {
+	case "NOOP", "TIGHTEN_ONLY", "LOOSEN_REQUIRED":
+		return result, nil
+	}
+	return DiffResult{}, fmt.Errorf("phone returned an unknown classification %q", result.Classification)
 }
 
 // Apply sends the canonical policy JSON as the exact POST /v1/policy/apply body.

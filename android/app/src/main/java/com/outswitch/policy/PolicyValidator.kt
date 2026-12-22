@@ -13,6 +13,9 @@ object PolicyValidator {
         "family-filter-dns.cleanbrowsing.org",
     )
 
+    /** Chrome applies only this many entries of a URL list and ignores the rest. */
+    private const val MAX_URL_ENTRIES = 1000
+
     private val DAY_INDEX: Map<String, Int> = mapOf(
         "mon" to 0,
         "tue" to 1,
@@ -63,7 +66,28 @@ object PolicyValidator {
             validateSchedule(schedule, "schedules[$index]")?.let { return it }
         }
 
+        validateUrlListSizes(policy)?.let { return it }
+
         return ValidationResult.Valid
+    }
+
+    private fun validateUrlListSizes(policy: Policy): ValidationResult.Invalid? {
+        val chrome = policy.baseline.chrome
+        if (chrome.urlAllowlist.size > MAX_URL_ENTRIES) {
+            return ValidationResult.Invalid("too_many_entries", "baseline.chrome.url_allowlist")
+        }
+        var blocked = chrome.urlBlocklist.size
+        if (blocked > MAX_URL_ENTRIES) {
+            return ValidationResult.Invalid("too_many_entries", "baseline.chrome.url_blocklist")
+        }
+        // Every schedule counts, because any of them may be active together.
+        policy.schedules.forEachIndexed { index, schedule ->
+            blocked += schedule.extraUrlBlocklist.size
+            if (blocked > MAX_URL_ENTRIES) {
+                return ValidationResult.Invalid("too_many_entries", "schedules[$index].extra_url_blocklist")
+            }
+        }
+        return null
     }
 
     private fun validateFriction(friction: FrictionConfig): ValidationResult.Invalid? {
