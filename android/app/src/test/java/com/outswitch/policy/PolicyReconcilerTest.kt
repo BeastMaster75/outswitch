@@ -15,6 +15,7 @@ class PolicyReconcilerTest {
         dnsHost: String = "family.adguard-dns.com",
         hiddenPackages: List<String> = listOf("com.zhiliaoapp.musically", "org.mozilla.firefox"),
         userRestrictions: List<String> = listOf(UserManager.DISALLOW_CONFIG_TETHERING),
+        accessibilityModules: List<String> = listOf("instagram_reels"),
     ): Policy = Policy(
         meta = PolicyMeta(schemaVersion = 1),
         friction = FrictionConfig(
@@ -31,7 +32,7 @@ class PolicyReconcilerTest {
             allowedVpns = listOf("com.tailscale.ipn"),
             hiddenPackages = hiddenPackages,
             userRestrictions = userRestrictions,
-            accessibilityModules = listOf("instagram_reels"),
+            accessibilityModules = accessibilityModules,
             chrome = ChromeConfig(
                 forceGoogleSafeSearch = true,
                 forceYouTubeRestrict = 2,
@@ -282,6 +283,216 @@ class PolicyReconcilerTest {
         assertFalse(gateway.isApplicationHidden("com.zhiliaoapp.musically"))
     }
 
+    @Test
+    fun `not alive with both modules suspends both installed guarded apps`() {
+        val gateway = FakeDevicePolicyGateway()
+        val reconciler = PolicyReconciler(gateway)
+        val installed = setOf(
+            "com.outswitch",
+            "com.android.chrome",
+            "com.instagram.android",
+            "com.google.android.youtube",
+        )
+        val policy = samplePolicy(
+            hiddenPackages = emptyList(),
+            accessibilityModules = listOf("instagram_reels", "youtube_shorts"),
+        )
+
+        reconciler.reconcile(
+            activePolicy = policy,
+            now = now,
+            isAccessibilityAlive = false,
+            installedPackages = installed,
+            paired = true,
+        )
+
+        assertTrue(gateway.isPackageSuspended("com.instagram.android"))
+        assertTrue(gateway.isPackageSuspended("com.google.android.youtube"))
+        assertFalse(gateway.isPackageSuspended("com.outswitch"))
+    }
+
+    @Test
+    fun `alive suspends nothing and unsuspends previously suspended guarded apps`() {
+        val gateway = FakeDevicePolicyGateway()
+        val reconciler = PolicyReconciler(gateway)
+        val installed = setOf(
+            "com.outswitch",
+            "com.android.chrome",
+            "com.instagram.android",
+            "com.google.android.youtube",
+        )
+        val policy = samplePolicy(
+            hiddenPackages = emptyList(),
+            accessibilityModules = listOf("instagram_reels", "youtube_shorts"),
+        )
+
+        reconciler.reconcile(policy, now, isAccessibilityAlive = false, installedPackages = installed, paired = true)
+        assertTrue(gateway.isPackageSuspended("com.instagram.android"))
+        assertTrue(gateway.isPackageSuspended("com.google.android.youtube"))
+
+        gateway.mutatorCalls.clear()
+        reconciler.reconcile(policy, now, isAccessibilityAlive = true, installedPackages = installed, paired = true)
+
+        assertFalse(gateway.isPackageSuspended("com.instagram.android"))
+        assertFalse(gateway.isPackageSuspended("com.google.android.youtube"))
+        assertEquals(
+            setOf(
+                "setPackagesSuspended:com.instagram.android:false",
+                "setPackagesSuspended:com.google.android.youtube:false",
+            ),
+            gateway.mutatorCalls.toSet(),
+        )
+    }
+
+    @Test
+    fun `removing a module unsuspends its app while accessibility is dead`() {
+        val gateway = FakeDevicePolicyGateway()
+        val reconciler = PolicyReconciler(gateway)
+        val installed = setOf(
+            "com.outswitch",
+            "com.android.chrome",
+            "com.instagram.android",
+            "com.google.android.youtube",
+        )
+
+        reconciler.reconcile(
+            samplePolicy(
+                hiddenPackages = emptyList(),
+                accessibilityModules = listOf("instagram_reels", "youtube_shorts"),
+            ),
+            now,
+            isAccessibilityAlive = false,
+            installedPackages = installed,
+            paired = true,
+        )
+        assertTrue(gateway.isPackageSuspended("com.instagram.android"))
+        assertTrue(gateway.isPackageSuspended("com.google.android.youtube"))
+
+        gateway.mutatorCalls.clear()
+        reconciler.reconcile(
+            samplePolicy(
+                hiddenPackages = emptyList(),
+                accessibilityModules = listOf("instagram_reels"),
+            ),
+            now,
+            isAccessibilityAlive = false,
+            installedPackages = installed,
+            paired = true,
+        )
+
+        assertTrue(gateway.isPackageSuspended("com.instagram.android"))
+        assertFalse(gateway.isPackageSuspended("com.google.android.youtube"))
+        assertEquals(listOf("setPackagesSuspended:com.google.android.youtube:false"), gateway.mutatorCalls)
+    }
+
+    @Test
+    fun `empty accessibility_modules suspends nothing`() {
+        val gateway = FakeDevicePolicyGateway()
+        val reconciler = PolicyReconciler(gateway)
+        val installed = setOf(
+            "com.outswitch",
+            "com.android.chrome",
+            "com.instagram.android",
+            "com.google.android.youtube",
+        )
+
+        reconciler.reconcile(
+            samplePolicy(hiddenPackages = emptyList(), accessibilityModules = emptyList()),
+            now,
+            isAccessibilityAlive = false,
+            installedPackages = installed,
+            paired = true,
+        )
+
+        assertFalse(gateway.isPackageSuspended("com.instagram.android"))
+        assertFalse(gateway.isPackageSuspended("com.google.android.youtube"))
+        assertFalse(gateway.mutatorCalls.any { it.startsWith("setPackagesSuspended:") })
+    }
+
+    @Test
+    fun `guarded app not installed is untouched`() {
+        val gateway = FakeDevicePolicyGateway()
+        val reconciler = PolicyReconciler(gateway)
+        val installed = setOf(
+            "com.outswitch",
+            "com.android.chrome",
+            "com.instagram.android",
+        )
+        val policy = samplePolicy(
+            hiddenPackages = emptyList(),
+            accessibilityModules = listOf("instagram_reels", "youtube_shorts"),
+        )
+
+        reconciler.reconcile(
+            activePolicy = policy,
+            now = now,
+            isAccessibilityAlive = false,
+            installedPackages = installed,
+            paired = true,
+        )
+
+        assertTrue(gateway.isPackageSuspended("com.instagram.android"))
+        assertFalse(gateway.isPackageSuspended("com.google.android.youtube"))
+        assertFalse(gateway.mutatorCalls.any { it.contains("com.google.android.youtube") })
+    }
+
+    @Test
+    fun `unpaired or no policy makes zero suspend calls`() {
+        val gateway = FakeDevicePolicyGateway()
+        val reconciler = PolicyReconciler(gateway)
+        val installed = setOf(
+            "com.outswitch",
+            "com.android.chrome",
+            "com.instagram.android",
+            "com.google.android.youtube",
+        )
+
+        reconciler.reconcile(
+            activePolicy = samplePolicy(
+                hiddenPackages = emptyList(),
+                accessibilityModules = listOf("instagram_reels", "youtube_shorts"),
+            ),
+            now = now,
+            isAccessibilityAlive = false,
+            installedPackages = installed,
+            paired = false,
+        )
+        assertFalse(gateway.mutatorCalls.any { it.startsWith("setPackagesSuspended:") })
+
+        gateway.mutatorCalls.clear()
+        reconciler.reconcile(
+            activePolicy = null,
+            now = now,
+            isAccessibilityAlive = false,
+            installedPackages = installed,
+            paired = true,
+        )
+        assertFalse(gateway.mutatorCalls.any { it.startsWith("setPackagesSuspended:") })
+    }
+
+    @Test
+    fun `repeated reconcile with unchanged penalty state makes zero mutator calls`() {
+        val gateway = FakeDevicePolicyGateway()
+        val reconciler = PolicyReconciler(gateway)
+        val installed = setOf(
+            "com.outswitch",
+            "com.android.chrome",
+            "com.instagram.android",
+            "com.google.android.youtube",
+        )
+        val policy = samplePolicy(
+            hiddenPackages = emptyList(),
+            accessibilityModules = listOf("instagram_reels", "youtube_shorts"),
+        )
+
+        reconciler.reconcile(policy, now, isAccessibilityAlive = false, installedPackages = installed, paired = true)
+        assertTrue(gateway.mutatorCalls.isNotEmpty())
+
+        gateway.mutatorCalls.clear()
+        reconciler.reconcile(policy, now, isAccessibilityAlive = false, installedPackages = installed, paired = true)
+        assertEquals(emptyList<String>(), gateway.mutatorCalls)
+    }
+
     private class FakeDevicePolicyGateway : DevicePolicyGateway {
         private val uninstallBlocked = mutableSetOf<String>()
         private var userControlDisabledPackages: List<String> = emptyList()
@@ -290,9 +501,12 @@ class PolicyReconcilerTest {
         private val userRestrictions = mutableSetOf<String>()
         private var privateDnsHost: String? = null
         private val hiddenPackages = mutableSetOf<String>()
+        private val suspendedPackages = mutableSetOf<String>()
         private val appRestrictions = mutableMapOf<String, ChromeRestrictions>()
 
         val mutatorCalls = mutableListOf<String>()
+
+        override fun isDeviceOwnerApp(): Boolean = true
 
         override fun isUninstallBlocked(packageName: String): Boolean = packageName in uninstallBlocked
 
@@ -348,6 +562,16 @@ class PolicyReconcilerTest {
             mutatorCalls += "setApplicationHidden:$packageName:$hidden"
             if (hidden) hiddenPackages += packageName else hiddenPackages -= packageName
             return true
+        }
+
+        override fun isPackageSuspended(packageName: String): Boolean = packageName in suspendedPackages
+
+        override fun setPackagesSuspended(packageNames: List<String>, suspended: Boolean): List<String> {
+            for (pkg in packageNames) {
+                mutatorCalls += "setPackagesSuspended:$pkg:$suspended"
+                if (suspended) suspendedPackages += pkg else suspendedPackages -= pkg
+            }
+            return emptyList()
         }
 
         override fun getApplicationRestrictions(packageName: String): ChromeRestrictions? = appRestrictions[packageName]

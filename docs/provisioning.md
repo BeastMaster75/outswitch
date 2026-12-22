@@ -26,9 +26,12 @@ Remove every account (**Settings -> Passwords & accounts**): Google, Xiaomi/Mi A
 adb shell pm list users   # must list only UserInfo{0:...}
 ```
 
-### 3. Install, provision and pair (v0.1 `testOnly="true"`)
+### 3. Build, install, provision and pair (v0.1 `testOnly="true"`)
 
 ```bash
+# Build the debug/testOnly APK
+(cd android && ./gradlew assembleDebug)
+
 # Install the debug/testOnly APK
 adb install -t android/app/build/outputs/apk/debug/app-debug.apk
 
@@ -39,15 +42,32 @@ adb shell dpm set-device-owner com.outswitch/.dpm.AdminReceiver
 adb shell am broadcast -n com.outswitch/.dpm.PairReceiver --es pubkey "<BASE64_PUBKEY>"
 ```
 
+Alternatively, run `outswitch pair --print` on the desktop and paste the Base64 public key into the **Desktop public key (Base64)** field in the outswitch app. Both pairing routes share the same stored-key guard and refuse once a key is paired (`refused: a key is already paired`).
+
 ### 4. Per-app settings (the app must be installed first)
 
 - **App Info -> outswitch -> Autostart** (ON, Xiaomi)
 - **App Info -> outswitch -> Battery saver -> No restrictions** (prevents MIUI from killing the Accessibility Service and deferring alarms/WorkManager)
-- **Alarms & reminders -> outswitch** (ON). Android 14+ does not pre-grant `SCHEDULE_EXACT_ALARM`; without it, schedule boundaries (v0.2+) only land on the 15-minute periodic reconcile. The app checks `AlarmManager.canScheduleExactAlarms()` and shows this in `/v1/status`.
+- **Alarms & reminders -> outswitch** (ON). Android 14+ does not pre-grant `SCHEDULE_EXACT_ALARM`; without it, schedule boundaries (v0.2+) only land on the 15-minute periodic reconcile. The app checks `AlarmManager.canScheduleExactAlarms()` and shows this in `/v1/status` (v0.2+).
 
 ### 5. Sign back in
 
 You can now sign back into your Google and Xiaomi accounts normally.
+
+### 6. Sync & on-device verification (v0.1)
+
+1. Open **outswitch** on the phone and toggle **Sync server** ON (the persistent notification shows it is listening on port `8443` and will auto-stop after 10 minutes idle).
+2. From the desktop over LAN or Tailscale:
+   ```bash
+   outswitch status --host <PHONE_IP>
+   outswitch init && outswitch apply --host <PHONE_IP>
+   outswitch status --host <PHONE_IP>
+   ```
+   Confirm `device_owner: true`, matching `policy_hash`, `private_dns` matching your config, and `hidden_count` matching the installed hidden packages.
+3. Verify failure & lifecycle boundaries:
+   - Unauthenticated `curl -i http://<PHONE_IP>:8443/v1/status` returns `401`.
+   - `adb shell am broadcast -n com.outswitch/.dpm.PairReceiver --es pubkey "<BASE64_PUBKEY>"` returns `refused: a key is already paired`, and the UI paste field is locked.
+   - Leave Sync idle for 10 minutes (or tap **Stop** in the notification) and confirm the notification disappears and the UI toggle turns OFF.
 
 ## Unprovisioning (v0.1 `testOnly="true"` Only)
 
