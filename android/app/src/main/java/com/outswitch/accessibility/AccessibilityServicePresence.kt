@@ -1,6 +1,5 @@
 package com.outswitch.accessibility
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 
@@ -12,7 +11,7 @@ class AccessibilityServicePresence(private val context: Context) : () -> Boolean
     override fun invoke(): Boolean =
         try {
             context.packageManager.getServiceInfo(
-                ComponentName(context.packageName, AccessibilityModules.SERVICE_CLASS),
+                AccessibilityModules.serviceComponent(context),
                 PackageManager.MATCH_DISABLED_COMPONENTS,
             )
             true

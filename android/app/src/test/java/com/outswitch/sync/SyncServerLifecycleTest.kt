@@ -22,7 +22,6 @@ class SyncServerLifecycleTest {
         mutex = mutex,
         dispatcher = Dispatchers.IO,
         stopServer = { events += "stop:$it" },
-        onStopped = {},
     )
 
     @Test

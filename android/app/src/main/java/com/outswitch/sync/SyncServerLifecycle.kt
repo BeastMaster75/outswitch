@@ -17,7 +17,6 @@ class SyncServerLifecycle<S : Any>(
     private val mutex: Mutex,
     private val dispatcher: CoroutineDispatcher,
     private val stopServer: (S) -> Unit,
-    private val onStopped: () -> Unit,
 ) {
     private var server: S? = null
 
@@ -37,7 +36,6 @@ class SyncServerLifecycle<S : Any>(
         server?.takeIf(onlyIf)?.also {
             server = null
             stopServer(it)
-            onStopped()
         }
     }
 

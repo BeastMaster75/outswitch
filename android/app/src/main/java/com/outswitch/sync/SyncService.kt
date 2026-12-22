@@ -32,8 +32,8 @@ class SyncService : Service() {
         stopServer = { running ->
             running.watchdog.stop()
             runCatching { running.server.stop(150, 500) }
+            AppRuntime.syncStateHolder.markStopped()
         },
-        onStopped = { AppRuntime.syncStateHolder.markStopped() },
     )
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -56,7 +56,7 @@ class SyncService : Service() {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
         )
 
-        serviceScope.launch(start = CoroutineStart.UNDISPATCHED) { startServer(startId) }
+        launchInOrder { startServer(startId) }
         return START_NOT_STICKY
     }
 
@@ -66,8 +66,12 @@ class SyncService : Service() {
         super.onDestroy()
     }
 
+    /** Undispatched, so blocks reach the lifecycle lock in the order they were launched. */
+    private fun launchInOrder(block: suspend CoroutineScope.() -> Unit) =
+        serviceScope.launch(start = CoroutineStart.UNDISPATCHED, block = block)
+
     private suspend fun startServer(startId: Int) {
-        lifecycle.start(onAlreadyRunning = { it.renew(startId) }) {
+        lifecycle.start(onAlreadyRunning = { it.startId = startId; it.watchdog.start() }) {
             AppRuntime.recoverStoredPolicy(applicationContext)
             val watchdog = IdleWatchdog(
                 timeoutMs = IdleWatchdog.DEFAULT_IDLE_TIMEOUT_MS,
@@ -96,7 +100,7 @@ class SyncService : Service() {
 
     /** Stops the server, and the service too unless a newer start arrived after [startId]. */
     private fun stopServerAndService(startId: Int) {
-        serviceScope.launch(start = CoroutineStart.UNDISPATCHED) {
+        launchInOrder {
             lifecycle.stop()
             stopSelfResult(startId)
         }
@@ -104,8 +108,8 @@ class SyncService : Service() {
 
     /** A start that got the lock before this one re-armed the watchdog, so its server is kept. */
     private fun stopIfIdle() {
-        serviceScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val stopped = lifecycle.stop(onlyIf = { !it.watchdog.isRunning }) ?: return@launch
+        launchInOrder {
+            val stopped = lifecycle.stop(onlyIf = { !it.watchdog.isRunning }) ?: return@launchInOrder
             stopSelfResult(stopped.startId)
         }
     }
@@ -148,18 +152,9 @@ class SyncService : Service() {
     private class RunningServer(
         val server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>,
         val watchdog: IdleWatchdog,
-        startId: Int,
-    ) {
-        /** The newest start this server answers; only touched under the lifecycle lock. */
-        @Volatile
-        var startId = startId
-            private set
-
-        fun renew(newStartId: Int) {
-            startId = newStartId
-            watchdog.start()
-        }
-    }
+        /** The newest start this server answers; written only under the lifecycle lock. */
+        var startId: Int,
+    )
 
     companion object {
         private val lifecycleMutex = Mutex()
